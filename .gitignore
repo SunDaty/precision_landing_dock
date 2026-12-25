@@ -1,0 +1,16 @@
+# Windows NTFS alternate data streams
+*:Zone.Identifier
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+*~
+*.swp
+
+# CAD / temporary / Python / log files
+*.FCStd1
+*.bak
+__pycache__/
+*.py[cod]
+.venv/
+*.log
