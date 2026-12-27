@@ -1,0 +1,992 @@
+<?xml version="1.0"?>
+<!--
+  ==============================================================================
+  xb_drone — Gazebo Harmonic 8.15.0 + ArduPilot SITL Model (SDF 1.9)
+  ==============================================================================
+  Source CAD (read-only): /home/nxd/precision_landing_project_docs/Drone.STEP
+  Coordinate frame:       base_link FLU (+X Forward, +Y Left, +Z Up, metres)
+                          Z = 0.000 m is the flat lower battery bay bottom.
+  Vehicle configuration:  4-motor symmetric X-frame quadcopter (350 x 350 mm,
+                          494.97 mm diagonal wheelbase) with 12-inch (0.3048 m)
+                          2-blade propellers.
+
+  ArduPilot Quad-X (FRAME_CLASS=1, FRAME_TYPE=1) channel & spin mapping (FLU):
+    Channel 0 -> rotor_0 (M2_FR, Front-Right): (+0.175, -0.175, +0.17418) CCW (+Z)
+    Channel 1 -> rotor_1 (M3_RL, Rear-Left):   (-0.175, +0.175, +0.17418) CCW (+Z)
+    Channel 2 -> rotor_2 (M1_FL, Front-Left):  (+0.175, +0.175, +0.17418) CW  (-Z)
+    Channel 3 -> rotor_3 (M4_RR, Rear-Right):  (-0.175, -0.175, +0.17418) CW  (-Z)
+
+  PROVISIONAL PARAMETERS NOTICE:
+    The following parameters are PROVISIONAL until confirmed by SolidWorks Mass
+    Properties CSV, bench weighing, or physical sensor calibration:
+      - Total mass (1.651 kg), CoM, and inertia tensor (uniform-density scaled)
+      - Surface contact friction (mu = mu2 = 1.0)
+      - Propeller aerodynamics (LiftDrag cla/cda/area/a0 & ArduPilot multiplier)
+      - Downward camera HFOV (80 deg), update_rate (15 Hz), clip planes, distortion
+  ==============================================================================
+-->
+<sdf version="1.9">
+  <model name="xb_drone">
+    <pose>0 0 0 0 0 0</pose>
+
+    <!-- =================================================================== -->
+    <!-- BASE LINK (Rigid CAD Airframe + Simplified Primitive Collisions)    -->
+    <!-- =================================================================== -->
+    <link name="base_link">
+      <velocity_decay>
+        <linear>0.0</linear>
+        <angular>0.0</angular>
+      </velocity_decay>
+
+      <!-- PROVISIONAL: Uniform-density CAD volume scaling to 1.50 kg base_link
+           (total vehicle mass = 1.50 base + 0.05 imu + 0.001 cam + 4*0.025 rotors = 1.651 kg).
+           Replace with real SolidWorks Mass Properties CSV or weighed values when available. -->
+      <inertial>
+        <pose>0.01008 0.00011 0.05522 0 0 0</pose>
+        <mass>1.50</mass>
+        <inertia>
+          <ixx>0.008703</ixx>
+          <ixy>-0.000018</ixy>
+          <ixz>-0.000574</ixz>
+          <iyy>0.015361</iyy>
+          <iyz>0.000002</iyz>
+          <izz>0.018333</izz>
+        </inertia>
+      </inertial>
+
+      <!-- ==================== VISUAL GEOMETRY (STL) ====================== -->
+      <!-- Strictly separate from collision geometry. All meshes in FLU (m). -->
+
+      <visual name="fuselage_visual">
+        <geometry>
+          <mesh>
+            <uri>model://xb_drone/meshes/visual/xb_drone_fuselage.stl</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.18 0.20 0.24 1</ambient>
+          <diffuse>0.24 0.27 0.31 1</diffuse>
+          <specular>0.35 0.35 0.38 1</specular>
+          <pbr>
+            <metal>
+              <metalness>0.35</metalness>
+              <roughness>0.55</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+
+      <visual name="motors_visual">
+        <geometry>
+          <mesh>
+            <uri>model://xb_drone/meshes/visual/xb_drone_motors.stl</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.65 0.14 0.08 1</ambient>
+          <diffuse>0.82 0.18 0.10 1</diffuse>
+          <specular>0.85 0.45 0.40 1</specular>
+          <pbr>
+            <metal>
+              <metalness>0.70</metalness>
+              <roughness>0.32</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+
+      <visual name="gimbal_visual">
+        <geometry>
+          <mesh>
+            <uri>model://xb_drone/meshes/visual/xb_drone_gimbal.stl</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.12 0.13 0.15 1</ambient>
+          <diffuse>0.18 0.19 0.22 1</diffuse>
+          <specular>0.40 0.40 0.42 1</specular>
+          <pbr>
+            <metal>
+              <metalness>0.40</metalness>
+              <roughness>0.45</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+
+      <!-- Confirmed top GPS module (CAD solid 55) — dark matte GPS enclosure -->
+      <visual name="gps_visual">
+        <geometry>
+          <mesh>
+            <uri>model://xb_drone/meshes/visual/xb_drone_gps.stl</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.06 0.07 0.08 1</ambient>
+          <diffuse>0.10 0.11 0.13 1</diffuse>
+          <specular>0.15 0.15 0.16 1</specular>
+          <pbr>
+            <metal>
+              <metalness>0.15</metalness>
+              <roughness>0.78</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+
+      <visual name="sliders_visual">
+        <geometry>
+          <mesh>
+            <uri>model://xb_drone/meshes/visual/xb_drone_sliders.stl</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.08 0.36 0.48 1</ambient>
+          <diffuse>0.12 0.50 0.65 1</diffuse>
+          <specular>0.45 0.65 0.72 1</specular>
+          <pbr>
+            <metal>
+              <metalness>0.55</metalness>
+              <roughness>0.38</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+
+      <!-- ================= COLLISION GEOMETRY (PRIMITIVES) =============== -->
+      <!-- Simplified primitive shapes aligned to CAD (docs/drone_inspection_data.json).
+           Contact/friction parameters below are PROVISIONAL conservative defaults. -->
+
+      <!-- Primary ground-contact flat lower fuselage / battery bay: bottom Z = 0.000 m -->
+      <collision name="fuselage_lower_box">
+        <pose>-0.02284 0.0 0.02176 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.18000 0.08124 0.04352</size>
+          </box>
+        </geometry>
+        <surface>
+          <contact>
+            <ode>
+              <max_vel>10.0</max_vel>
+              <min_depth>0.001</min_depth>
+            </ode>
+          </contact>
+          <friction>
+            <ode>
+              <!-- PROVISIONAL contact friction -->
+              <mu>1.0</mu>
+              <mu2>1.0</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+
+      <collision name="fuselage_upper_deck_box">
+        <pose>-0.02240 0.0 0.05180 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.17800 0.08100 0.01700</size>
+          </box>
+        </geometry>
+      </collision>
+
+      <collision name="compute_box">
+        <pose>-0.05010 0.0 0.07778 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.08380 0.04280 0.03550</size>
+          </box>
+        </geometry>
+      </collision>
+
+      <!-- Confirmed GPS module puck (CAD solid 55) -->
+      <collision name="gps_puck_cyl">
+        <pose>0.05693 0.0 0.11270 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.0220</radius>
+            <length>0.0450</length>
+          </cylinder>
+        </geometry>
+      </collision>
+
+      <collision name="gimbal_camera_box">
+        <pose>0.12261 0.00090 0.03378 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.05300 0.06570 0.04200</size>
+          </box>
+        </geometry>
+      </collision>
+
+      <collision name="gimbal_plate_box">
+        <pose>0.08040 0.0 0.08878 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.13030 0.06550 0.00850</size>
+          </box>
+        </geometry>
+      </collision>
+
+      <!-- 4 Brushless Motor Bells -->
+      <collision name="motor_m1_fl_cyl">
+        <pose>0.17500 0.17500 0.16193 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.0215</radius>
+            <length>0.0305</length>
+          </cylinder>
+        </geometry>
+      </collision>
+      <collision name="motor_m2_fr_cyl">
+        <pose>0.17500 -0.17500 0.16193 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.0215</radius>
+            <length>0.0305</length>
+          </cylinder>
+        </geometry>
+      </collision>
+      <collision name="motor_m3_rl_cyl">
+        <pose>-0.17500 0.17500 0.16190 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.0215</radius>
+            <length>0.0305</length>
+          </cylinder>
+        </geometry>
+      </collision>
+      <collision name="motor_m4_rr_cyl">
+        <pose>-0.17500 -0.17500 0.16190 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.0215</radius>
+            <length>0.0305</length>
+          </cylinder>
+        </geometry>
+      </collision>
+
+      <!-- 4 Diagonal Arm Tubes -->
+      <collision name="arm_fl_cyl">
+        <pose>0.11000 0.10650 0.09935 0 1.10601 0.81161</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.0085</radius>
+            <length>0.21127</length>
+          </cylinder>
+        </geometry>
+      </collision>
+      <collision name="arm_fr_cyl">
+        <pose>0.11000 -0.10650 0.09935 0 1.10601 -0.81161</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.0085</radius>
+            <length>0.21127</length>
+          </cylinder>
+        </geometry>
+      </collision>
+      <collision name="arm_rl_cyl">
+        <pose>-0.11000 0.10650 0.09935 0 1.10601 2.32998</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.0085</radius>
+            <length>0.21127</length>
+          </cylinder>
+        </geometry>
+      </collision>
+      <collision name="arm_rr_cyl">
+        <pose>-0.11000 -0.10650 0.09935 0 1.10601 -2.32998</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.0085</radius>
+            <length>0.21127</length>
+          </cylinder>
+        </geometry>
+      </collision>
+
+      <!-- 4 Arm-Mounted Docking Sliders -->
+      <collision name="slider_fl_box">
+        <pose>0.10386 0.09256 0.08123 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02569 0.02551 0.03772</size>
+          </box>
+        </geometry>
+      </collision>
+      <collision name="slider_rl_box">
+        <pose>-0.12966 0.09476 0.08136 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02512 0.02921 0.03752</size>
+          </box>
+        </geometry>
+      </collision>
+      <collision name="slider_rr_box">
+        <pose>-0.12966 -0.09470 0.08138 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02510 0.02916 0.03744</size>
+          </box>
+        </geometry>
+      </collision>
+      <collision name="slider_fr_box">
+        <pose>0.10387 -0.09253 0.08121 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02573 0.02554 0.03780</size>
+          </box>
+        </geometry>
+      </collision>
+
+      <!-- Confirmed GPS Sensor (mounted at top GPS puck solid 55) -->
+      <sensor name="gps_sensor" type="navsat">
+        <pose>0.05693 0.0 0.11270 0 0 0</pose>
+        <always_on>1</always_on>
+        <update_rate>10</update_rate>
+        <topic>/xb_drone/gps/navsat</topic>
+      </sensor>
+    </link>
+
+    <!-- =================================================================== -->
+    <!-- IMU LINK (Required by ArduPilotPlugin)                              -->
+    <!-- =================================================================== -->
+    <link name="imu_link">
+      <pose>0 0 0.055 0 0 0</pose>
+      <!-- PROVISIONAL IMU inertial -->
+      <inertial>
+        <pose>0 0 0 0 0 0</pose>
+        <mass>0.05</mass>
+        <inertia>
+          <ixx>0.00001</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.00002</iyy>
+          <iyz>0</iyz>
+          <izz>0.00002</izz>
+        </inertia>
+      </inertial>
+      <sensor name="imu_sensor" type="imu">
+        <pose degrees="true">0 0 0 180 0 0</pose>
+        <always_on>1</always_on>
+        <update_rate>1000.0</update_rate>
+      </sensor>
+    </link>
+
+    <joint name="imu_joint" type="revolute">
+      <child>imu_link</child>
+      <parent>base_link</parent>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit>
+          <lower>0</lower>
+          <upper>0</upper>
+          <effort>0</effort>
+          <velocity>0</velocity>
+        </limit>
+        <dynamics>
+          <damping>1.0</damping>
+        </dynamics>
+      </axis>
+    </joint>
+
+    <!-- =================================================================== -->
+    <!-- DOWNWARD 2K CAMERA (CAM_2K)                                         -->
+    <!-- =================================================================== -->
+    <link name="camera_link">
+      <!-- Optical exit pose in base_link FLU:
+           (+0.12261, +0.00090, +0.01128) m — 1.5 mm below gimbal housing bottom
+           to prevent self-clipping. Pitch = +pi/2 (1.5707963 rad) points Gazebo's
+           default +X optical axis straight down (-Z), with image-up = +X (nose)
+           and image-left = +Y (drone left). -->
+      <pose>0.12261 0.00090 0.01128 0 1.5707963 0</pose>
+      <!-- PROVISIONAL negligible mass (camera mass already accounted for in base_link) -->
+      <inertial>
+        <mass>0.001</mass>
+        <inertia>
+          <ixx>1e-6</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>1e-6</iyy>
+          <iyz>0</iyz>
+          <izz>1e-6</izz>
+        </inertia>
+      </inertial>
+
+      <!--
+        =======================================================================
+        EDITABLE CAMERA PARAMETERS — CAM_2K (Downward RGB Camera)
+        =======================================================================
+        Edit the XML values inside <sensor name="downward_camera_2k"> below to
+        match your real camera hardware once calibrated:
+
+        1. Resolution (<width>, <height>):
+             Default: 2560 x 1440 (2K QHD, 16:9, R8G8B8 — user-confirmed).
+             Other examples: 1920 x 1080 (1080p), 1280 x 720 (720p) for faster FPS.
+
+        2. Horizontal Field of View (<horizontal_fov>, radians) [PROVISIONAL]:
+             Default: 1.3962634 rad (80.0 deg).
+             Formula from real lens focal length f (mm) & sensor width W_s (mm):
+                 horizontal_fov = 2 * atan(W_s / (2 * f))
+             Formula from calibrated OpenCV fx (pixels) & image width W (pixels):
+                 horizontal_fov = 2 * atan(W / (2 * fx))
+             Common presets (radians):
+                 60 deg -> 1.0471976  |  75 deg -> 1.3089969
+                 80 deg -> 1.3962634  |  90 deg -> 1.5707963  |  110 deg -> 1.9198622
+
+        3. Frame Rate (<update_rate>, Hz) [PROVISIONAL]:
+             Default: 15 Hz (balanced for smooth realtime 2K rendering + SITL).
+             Change to 30 (or 20 / 60) depending on GPU headroom & vision needs.
+
+        4. Clip Planes (<clip><near>, <far>, metres) [PROVISIONAL]:
+             Default: near = 0.005 m, far = 100.0 m.
+             Keep near <= 0.008 m so ground/pad surfaces remain visible when
+             parked on the ground (optical exit sits 11.28 mm above Z = 0).
+
+        5. Lens Distortion (<distortion>) [UNKNOWN / PROVISIONAL]:
+             Currently ideal pinhole (commented out below). Uncomment <distortion>
+             and plug in your OpenCV calibration coefficients (k1, k2, k3, p1, p2)
+             and normalized principal point <center>cx/W cy/H</center>.
+
+        6. Frustum Debug Wireframe (<visualize>):
+             Default: false (keeps the 3D scene clean). Set true only for debugging.
+        =======================================================================
+      -->
+      <sensor name="downward_camera_2k" type="camera">
+        <always_on>true</always_on>
+        <!-- PROVISIONAL frame rate (Hz): increase to 30 if GPU headroom allows -->
+        <update_rate>15</update_rate>
+        <visualize>false</visualize>
+        <topic>/xb_drone/camera/image</topic>
+        <camera name="CAM_2K">
+          <!-- PROVISIONAL HFOV: 80 deg (1.3962634 rad); see formula above -->
+          <horizontal_fov>1.3962634</horizontal_fov>
+          <image>
+            <width>2560</width>
+            <height>1440</height>
+            <format>R8G8B8</format>
+          </image>
+          <clip>
+            <!-- PROVISIONAL clip planes (m): near=0.005 m keeps ground visible while parked -->
+            <near>0.005</near>
+            <far>100.0</far>
+          </clip>
+          <!-- Uncomment and replace with real OpenCV calibration coefficients:
+          <distortion>
+            <k1>0.0</k1>
+            <k2>0.0</k2>
+            <k3>0.0</k3>
+            <p1>0.0</p1>
+            <p2>0.0</p2>
+            <center>0.5 0.5</center>
+          </distortion>
+          -->
+        </camera>
+      </sensor>
+    </link>
+
+    <joint name="camera_joint" type="fixed">
+      <parent>base_link</parent>
+      <child>camera_link</child>
+    </joint>
+
+    <!-- =================================================================== -->
+    <!-- ROTORS (4x 2-Blade 12-inch / 0.3048 m Propellers — ArduPilot Quad-X)-->
+    <!-- =================================================================== -->
+
+    <!-- Channel 0: rotor_0 = M2_FR (Front-Right), CCW (+Z spin) -->
+    <link name="rotor_0">
+      <pose>0.17500 -0.17500 0.17418 0 0 0</pose>
+      <!-- PROVISIONAL 12-inch propeller inertial -->
+      <inertial>
+        <pose>0 0 0.0048 0 0 0</pose>
+        <mass>0.025</mass>
+        <inertia>
+          <ixx>0.000010</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.0001935</iyy>
+          <iyz>0</iyz>
+          <izz>0.0001945</izz>
+        </inertia>
+      </inertial>
+      <collision name="rotor_0_collision">
+        <pose>0 0 0.0048 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <length>0.005</length>
+            <radius>0.1524</radius>
+          </cylinder>
+        </geometry>
+      </collision>
+      <visual name="rotor_0_visual">
+        <pose>0 0 0 0 0 0</pose>
+        <geometry>
+          <mesh>
+            <uri>model://xb_drone/meshes/visual/prop_12in_ccw.stl</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.10 0.11 0.13 1</ambient>
+          <diffuse>0.14 0.15 0.18 1</diffuse>
+          <specular>0.50 0.50 0.55 1</specular>
+          <pbr>
+            <metal>
+              <metalness>0.30</metalness>
+              <roughness>0.35</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+    </link>
+    <joint name="rotor_0_joint" type="revolute">
+      <child>rotor_0</child>
+      <parent>base_link</parent>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit>
+          <lower>-1e+16</lower>
+          <upper>1e+16</upper>
+        </limit>
+        <dynamics>
+          <!-- PROVISIONAL rotor joint damping -->
+          <damping>0.004</damping>
+        </dynamics>
+      </axis>
+    </joint>
+
+    <!-- Channel 1: rotor_1 = M3_RL (Rear-Left), CCW (+Z spin) -->
+    <link name="rotor_1">
+      <pose>-0.17500 0.17500 0.17418 0 0 0</pose>
+      <!-- PROVISIONAL 12-inch propeller inertial -->
+      <inertial>
+        <pose>0 0 0.0048 0 0 0</pose>
+        <mass>0.025</mass>
+        <inertia>
+          <ixx>0.000010</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.0001935</iyy>
+          <iyz>0</iyz>
+          <izz>0.0001945</izz>
+        </inertia>
+      </inertial>
+      <collision name="rotor_1_collision">
+        <pose>0 0 0.0048 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <length>0.005</length>
+            <radius>0.1524</radius>
+          </cylinder>
+        </geometry>
+      </collision>
+      <visual name="rotor_1_visual">
+        <pose>0 0 0 0 0 0</pose>
+        <geometry>
+          <mesh>
+            <uri>model://xb_drone/meshes/visual/prop_12in_ccw.stl</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.10 0.11 0.13 1</ambient>
+          <diffuse>0.14 0.15 0.18 1</diffuse>
+          <specular>0.50 0.50 0.55 1</specular>
+          <pbr>
+            <metal>
+              <metalness>0.30</metalness>
+              <roughness>0.35</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+    </link>
+    <joint name="rotor_1_joint" type="revolute">
+      <child>rotor_1</child>
+      <parent>base_link</parent>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit>
+          <lower>-1e+16</lower>
+          <upper>1e+16</upper>
+        </limit>
+        <dynamics>
+          <damping>0.004</damping>
+        </dynamics>
+      </axis>
+    </joint>
+
+    <!-- Channel 2: rotor_2 = M1_FL (Front-Left), CW (-Z spin) -->
+    <link name="rotor_2">
+      <pose>0.17500 0.17500 0.17418 0 0 0</pose>
+      <!-- PROVISIONAL 12-inch propeller inertial -->
+      <inertial>
+        <pose>0 0 0.0048 0 0 0</pose>
+        <mass>0.025</mass>
+        <inertia>
+          <ixx>0.000010</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.0001935</iyy>
+          <iyz>0</iyz>
+          <izz>0.0001945</izz>
+        </inertia>
+      </inertial>
+      <collision name="rotor_2_collision">
+        <pose>0 0 0.0048 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <length>0.005</length>
+            <radius>0.1524</radius>
+          </cylinder>
+        </geometry>
+      </collision>
+      <visual name="rotor_2_visual">
+        <pose>0 0 0 0 0 0</pose>
+        <geometry>
+          <mesh>
+            <uri>model://xb_drone/meshes/visual/prop_12in_cw.stl</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.10 0.11 0.13 1</ambient>
+          <diffuse>0.14 0.15 0.18 1</diffuse>
+          <specular>0.50 0.50 0.55 1</specular>
+          <pbr>
+            <metal>
+              <metalness>0.30</metalness>
+              <roughness>0.35</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+    </link>
+    <joint name="rotor_2_joint" type="revolute">
+      <child>rotor_2</child>
+      <parent>base_link</parent>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit>
+          <lower>-1e+16</lower>
+          <upper>1e+16</upper>
+        </limit>
+        <dynamics>
+          <damping>0.004</damping>
+        </dynamics>
+      </axis>
+    </joint>
+
+    <!-- Channel 3: rotor_3 = M4_RR (Rear-Right), CW (-Z spin) -->
+    <link name="rotor_3">
+      <pose>-0.17500 -0.17500 0.17418 0 0 0</pose>
+      <!-- PROVISIONAL 12-inch propeller inertial -->
+      <inertial>
+        <pose>0 0 0.0048 0 0 0</pose>
+        <mass>0.025</mass>
+        <inertia>
+          <ixx>0.000010</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.0001935</iyy>
+          <iyz>0</iyz>
+          <izz>0.0001945</izz>
+        </inertia>
+      </inertial>
+      <collision name="rotor_3_collision">
+        <pose>0 0 0.0048 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <length>0.005</length>
+            <radius>0.1524</radius>
+          </cylinder>
+        </geometry>
+      </collision>
+      <visual name="rotor_3_visual">
+        <pose>0 0 0 0 0 0</pose>
+        <geometry>
+          <mesh>
+            <uri>model://xb_drone/meshes/visual/prop_12in_cw.stl</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.10 0.11 0.13 1</ambient>
+          <diffuse>0.14 0.15 0.18 1</diffuse>
+          <specular>0.50 0.50 0.55 1</specular>
+          <pbr>
+            <metal>
+              <metalness>0.30</metalness>
+              <roughness>0.35</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+    </link>
+    <joint name="rotor_3_joint" type="revolute">
+      <child>rotor_3</child>
+      <parent>base_link</parent>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit>
+          <lower>-1e+16</lower>
+          <upper>1e+16</upper>
+        </limit>
+        <dynamics>
+          <damping>0.004</damping>
+        </dynamics>
+      </axis>
+    </joint>
+
+    <!-- =================================================================== -->
+    <!-- PLUGINS: JointStatePublisher + 8x LiftDrag + 4x ApplyJointForce +   -->
+    <!--          ArduPilotPlugin (Quad-X, JSON SITL on UDP 9002)            -->
+    <!-- =================================================================== -->
+
+    <plugin filename="gz-sim-joint-state-publisher-system"
+            name="gz::sim::systems::JointStatePublisher">
+    </plugin>
+
+    <!-- PROVISIONAL 12-inch blade aerodynamics (cp = +/-0.70 * 0.1524 m = +/-0.1067 m) -->
+    <!-- rotor_0 (M2_FR, CCW +Z) -->
+    <plugin filename="gz-sim-lift-drag-system" name="gz::sim::systems::LiftDrag">
+      <a0>0.3</a0>
+      <alpha_stall>1.4</alpha_stall>
+      <cla>4.2500</cla>
+      <cda>0.10</cda>
+      <cma>0.0</cma>
+      <cla_stall>-0.025</cla_stall>
+      <cda_stall>0.0</cda_stall>
+      <cma_stall>0.0</cma_stall>
+      <area>0.0018</area>
+      <air_density>1.2041</air_density>
+      <cp>0.1067 0 0.0048</cp>
+      <forward>0 1 0</forward>
+      <upward>0 0 1</upward>
+      <link_name>rotor_0</link_name>
+    </plugin>
+    <plugin filename="gz-sim-lift-drag-system" name="gz::sim::systems::LiftDrag">
+      <a0>0.3</a0>
+      <alpha_stall>1.4</alpha_stall>
+      <cla>4.2500</cla>
+      <cda>0.10</cda>
+      <cma>0.0</cma>
+      <cla_stall>-0.025</cla_stall>
+      <cda_stall>0.0</cda_stall>
+      <cma_stall>0.0</cma_stall>
+      <area>0.0018</area>
+      <air_density>1.2041</air_density>
+      <cp>-0.1067 0 0.0048</cp>
+      <forward>0 -1 0</forward>
+      <upward>0 0 1</upward>
+      <link_name>rotor_0</link_name>
+    </plugin>
+
+    <!-- rotor_1 (M3_RL, CCW +Z) -->
+    <plugin filename="gz-sim-lift-drag-system" name="gz::sim::systems::LiftDrag">
+      <a0>0.3</a0>
+      <alpha_stall>1.4</alpha_stall>
+      <cla>4.2500</cla>
+      <cda>0.10</cda>
+      <cma>0.0</cma>
+      <cla_stall>-0.025</cla_stall>
+      <cda_stall>0.0</cda_stall>
+      <cma_stall>0.0</cma_stall>
+      <area>0.0018</area>
+      <air_density>1.2041</air_density>
+      <cp>0.1067 0 0.0048</cp>
+      <forward>0 1 0</forward>
+      <upward>0 0 1</upward>
+      <link_name>rotor_1</link_name>
+    </plugin>
+    <plugin filename="gz-sim-lift-drag-system" name="gz::sim::systems::LiftDrag">
+      <a0>0.3</a0>
+      <alpha_stall>1.4</alpha_stall>
+      <cla>4.2500</cla>
+      <cda>0.10</cda>
+      <cma>0.0</cma>
+      <cla_stall>-0.025</cla_stall>
+      <cda_stall>0.0</cda_stall>
+      <cma_stall>0.0</cma_stall>
+      <area>0.0018</area>
+      <air_density>1.2041</air_density>
+      <cp>-0.1067 0 0.0048</cp>
+      <forward>0 -1 0</forward>
+      <upward>0 0 1</upward>
+      <link_name>rotor_1</link_name>
+    </plugin>
+
+    <!-- rotor_2 (M1_FL, CW -Z) -->
+    <plugin filename="gz-sim-lift-drag-system" name="gz::sim::systems::LiftDrag">
+      <a0>0.3</a0>
+      <alpha_stall>1.4</alpha_stall>
+      <cla>4.2500</cla>
+      <cda>0.10</cda>
+      <cma>0.0</cma>
+      <cla_stall>-0.025</cla_stall>
+      <cda_stall>0.0</cda_stall>
+      <cma_stall>0.0</cma_stall>
+      <area>0.0018</area>
+      <air_density>1.2041</air_density>
+      <cp>0.1067 0 0.0048</cp>
+      <forward>0 -1 0</forward>
+      <upward>0 0 1</upward>
+      <link_name>rotor_2</link_name>
+    </plugin>
+    <plugin filename="gz-sim-lift-drag-system" name="gz::sim::systems::LiftDrag">
+      <a0>0.3</a0>
+      <alpha_stall>1.4</alpha_stall>
+      <cla>4.2500</cla>
+      <cda>0.10</cda>
+      <cma>0.0</cma>
+      <cla_stall>-0.025</cla_stall>
+      <cda_stall>0.0</cda_stall>
+      <cma_stall>0.0</cma_stall>
+      <area>0.0018</area>
+      <air_density>1.2041</air_density>
+      <cp>-0.1067 0 0.0048</cp>
+      <forward>0 1 0</forward>
+      <upward>0 0 1</upward>
+      <link_name>rotor_2</link_name>
+    </plugin>
+
+    <!-- rotor_3 (M4_RR, CW -Z) -->
+    <plugin filename="gz-sim-lift-drag-system" name="gz::sim::systems::LiftDrag">
+      <a0>0.3</a0>
+      <alpha_stall>1.4</alpha_stall>
+      <cla>4.2500</cla>
+      <cda>0.10</cda>
+      <cma>0.0</cma>
+      <cla_stall>-0.025</cla_stall>
+      <cda_stall>0.0</cda_stall>
+      <cma_stall>0.0</cma_stall>
+      <area>0.0018</area>
+      <air_density>1.2041</air_density>
+      <cp>0.1067 0 0.0048</cp>
+      <forward>0 -1 0</forward>
+      <upward>0 0 1</upward>
+      <link_name>rotor_3</link_name>
+    </plugin>
+    <plugin filename="gz-sim-lift-drag-system" name="gz::sim::systems::LiftDrag">
+      <a0>0.3</a0>
+      <alpha_stall>1.4</alpha_stall>
+      <cla>4.2500</cla>
+      <cda>0.10</cda>
+      <cma>0.0</cma>
+      <cla_stall>-0.025</cla_stall>
+      <cda_stall>0.0</cda_stall>
+      <cma_stall>0.0</cma_stall>
+      <area>0.0018</area>
+      <air_density>1.2041</air_density>
+      <cp>-0.1067 0 0.0048</cp>
+      <forward>0 1 0</forward>
+      <upward>0 0 1</upward>
+      <link_name>rotor_3</link_name>
+    </plugin>
+
+    <!-- Joint torque actuators for ArduPilotPlugin velocity loop -->
+    <plugin filename="gz-sim-apply-joint-force-system"
+            name="gz::sim::systems::ApplyJointForce">
+      <joint_name>rotor_0_joint</joint_name>
+    </plugin>
+    <plugin filename="gz-sim-apply-joint-force-system"
+            name="gz::sim::systems::ApplyJointForce">
+      <joint_name>rotor_1_joint</joint_name>
+    </plugin>
+    <plugin filename="gz-sim-apply-joint-force-system"
+            name="gz::sim::systems::ApplyJointForce">
+      <joint_name>rotor_2_joint</joint_name>
+    </plugin>
+    <plugin filename="gz-sim-apply-joint-force-system"
+            name="gz::sim::systems::ApplyJointForce">
+      <joint_name>rotor_3_joint</joint_name>
+    </plugin>
+
+    <!-- ArduPilot SITL JSON Bridge -->
+    <plugin name="ArduPilotPlugin" filename="ArduPilotPlugin">
+      <fdm_addr>127.0.0.1</fdm_addr>
+      <fdm_port_in>9002</fdm_port_in>
+      <connectionTimeoutMaxCount>5</connectionTimeoutMaxCount>
+      <lock_step>1</lock_step>
+      <no_time_sync>1</no_time_sync>
+      <have_32_channels>0</have_32_channels>
+
+      <!-- Gazebo FLU/ENU <-> ArduPilot FRD/NED conversions -->
+      <modelXYZToAirplaneXForwardZDown degrees="true">0 0 0 180 0 0</modelXYZToAirplaneXForwardZDown>
+      <gazeboXYZToNED degrees="true">0 0 0 180 0 90</gazeboXYZToNED>
+
+      <!-- Scoped relative to model xb_drone -->
+      <imuName>imu_link::imu_sensor</imuName>
+
+      <!-- PROVISIONAL motor speed scaling (580 rad/s max -> ~40% hover throttle, ~2.6:1 T/W at 1.651 kg) -->
+      <control channel="0">
+        <jointName>rotor_0_joint</jointName>
+        <useForce>1</useForce>
+        <multiplier>580</multiplier>
+        <offset>0</offset>
+        <servo_min>1100</servo_min>
+        <servo_max>1900</servo_max>
+        <type>VELOCITY</type>
+        <p_gain>0.12</p_gain>
+        <i_gain>0</i_gain>
+        <d_gain>0</d_gain>
+        <i_max>0</i_max>
+        <i_min>0</i_min>
+        <cmd_max>2.5</cmd_max>
+        <cmd_min>-2.5</cmd_min>
+        <controlVelocitySlowdownSim>1</controlVelocitySlowdownSim>
+      </control>
+
+      <control channel="1">
+        <jointName>rotor_1_joint</jointName>
+        <useForce>1</useForce>
+        <multiplier>580</multiplier>
+        <offset>0</offset>
+        <servo_min>1100</servo_min>
+        <servo_max>1900</servo_max>
+        <type>VELOCITY</type>
+        <p_gain>0.12</p_gain>
+        <i_gain>0</i_gain>
+        <d_gain>0</d_gain>
+        <i_max>0</i_max>
+        <i_min>0</i_min>
+        <cmd_max>2.5</cmd_max>
+        <cmd_min>-2.5</cmd_min>
+        <controlVelocitySlowdownSim>1</controlVelocitySlowdownSim>
+      </control>
+
+      <control channel="2">
+        <jointName>rotor_2_joint</jointName>
+        <useForce>1</useForce>
+        <multiplier>-580</multiplier>
+        <offset>0</offset>
+        <servo_min>1100</servo_min>
+        <servo_max>1900</servo_max>
+        <type>VELOCITY</type>
+        <p_gain>0.12</p_gain>
+        <i_gain>0</i_gain>
+        <d_gain>0</d_gain>
+        <i_max>0</i_max>
+        <i_min>0</i_min>
+        <cmd_max>2.5</cmd_max>
+        <cmd_min>-2.5</cmd_min>
+        <controlVelocitySlowdownSim>1</controlVelocitySlowdownSim>
+      </control>
+
+      <control channel="3">
+        <jointName>rotor_3_joint</jointName>
+        <useForce>1</useForce>
+        <multiplier>-580</multiplier>
+        <offset>0</offset>
+        <servo_min>1100</servo_min>
+        <servo_max>1900</servo_max>
+        <type>VELOCITY</type>
+        <p_gain>0.12</p_gain>
+        <i_gain>0</i_gain>
+        <d_gain>0</d_gain>
+        <i_max>0</i_max>
+        <i_min>0</i_min>
+        <cmd_max>2.5</cmd_max>
+        <cmd_min>-2.5</cmd_min>
+        <controlVelocitySlowdownSim>1</controlVelocitySlowdownSim>
+      </control>
+    </plugin>
+  </model>
+</sdf>

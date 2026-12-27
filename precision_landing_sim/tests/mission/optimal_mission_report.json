@@ -1,0 +1,29 @@
+{
+  "mission_pass": false,
+  "gui_mode": true,
+  "world": "/home/nxd/precision_landing_project_docs/precision_landing_sim/worlds/precision_landing.sdf",
+  "optimal_params": {
+    "LAND_SPEED": 25,
+    "LAND_SPEED_HIGH": 50,
+    "LAND_ALT_LOW": 100,
+    "LAND_REPOSITION": 0,
+    "ATC_ANGLE_MAX": 20,
+    "WPNAV_SPEED_DN": 35,
+    "DISARM_DELAY": 2,
+    "h_cut_m": 0.04,
+    "terminal_v_xy_max_mps": 0.25,
+    "terminal_v_z_mps": 0.25
+  },
+  "hover_alt_m": 0.0,
+  "transit_approach_gt_xyz": [],
+  "tiers_seen": [],
+  "tag_id_counts": {},
+  "total_aruco_frames": 0,
+  "false_positive_count": 0,
+  "cutoff_trigger": {},
+  "landed_and_disarmed": false,
+  "final_settled_gt": {},
+  "final_error_vs_dock_center": {},
+  "captures": {},
+  "error": "TimeoutError: Failed to connect MAVLink on tcp:127.0.0.1:5760"
+}
