@@ -1,0 +1,47 @@
+{
+  "pass": true,
+  "demo": "output2_optimal_ptfe_dock_and_flight_envelope",
+  "gui_mode": true,
+  "world": "/home/nxd/precision_landing_project_docs/precision_landing_sim/worlds/precision_landing.sdf",
+  "optimal_params": {
+    "LAND_SPEED": 25,
+    "LAND_SPEED_HIGH": 50,
+    "LAND_ALT_LOW": 100,
+    "LAND_REPOSITION": 0,
+    "ATC_ANGLE_MAX": 20,
+    "WPNAV_SPEED_DN": 35,
+    "DISARM_DELAY": 2,
+    "h_cut_m": 0.042
+  },
+  "target_offset_y_m": 0.04,
+  "cutoff_delta_y_m": 0.0392,
+  "cutoff_h_m": 0.0405,
+  "pre_cutoff_pwm_spread": 29,
+  "post_cutoff_pwm_spread": 0,
+  "post_cutoff_servos": [
+    1000,
+    1000,
+    1000,
+    1000
+  ],
+  "self_centering_shift_m": 0.0415,
+  "final_settled_gt": {
+    "x": 2.9961,
+    "y": -0.0024,
+    "z": 0.012,
+    "roll": 0.0001,
+    "pitch": -0.0,
+    "yaw": -0.0113
+  },
+  "final_error_vs_dock_center": {
+    "err_x_m": -0.0039,
+    "err_y_m": -0.0024,
+    "err_z_above_main_floor_m": -0.0
+  },
+  "landed_and_disarmed": true,
+  "captures": {
+    "offset_descent": "/home/nxd/precision_landing_project_docs/precision_landing_sim/tests/mission/captures/output2_stage1_offset_descent.png",
+    "settled_dock": "/home/nxd/precision_landing_project_docs/precision_landing_sim/tests/mission/captures/output2_stage2_settled_dock.png"
+  },
+  "error": null
+}

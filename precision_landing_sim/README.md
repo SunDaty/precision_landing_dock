@@ -1,46 +1,25 @@
-# Precision Landing Simulation
+# Precision Landing Simulation (`precision_landing_sim`)
 
-## Purpose
+Mô phỏng hạ cánh chính xác cho quadrotor **`xb_drone`** trong **Gazebo Harmonic 8.15.0 + ArduPilot SITL**, tích hợp cả hệ thị giác **ArUco 7-tag 3-tầng (`DICT_ARUCO_MIP_36h12` + `SOLVEPNP_SQPNP`)** và **bệ đáp tối ưu phủ PTFE (`landing_dock_optimal`)**.
 
-Build a Gazebo Harmonic model of a tricopter and a landing dock from
-SolidWorks STEP assemblies. The first milestone validates geometry,
-collision and rigid-body setup. Later milestones will measure landing
-tolerance to initial position, attitude and velocity errors.
+## Tài liệu chính
+- **Tổng hợp kết quả đầu ra:** [FINAL_OUTPUTS_SUMMARY.md](file:///home/nxd/precision_landing_project_docs/precision_landing_sim/docs/FINAL_OUTPUTS_SUMMARY.md)
+- **Quá trình tính toán & thiết kế:** [DESIGN_AND_CALCULATION_PROCESS.md](file:///home/nxd/precision_landing_project_docs/precision_landing_sim/docs/DESIGN_AND_CALCULATION_PROCESS.md)
+- **CAD bệ đáp tối ưu (AP214):** [landing_dock_optimized.STEP](file:///home/nxd/precision_landing_project_docs/precision_landing_sim/cad/landing_dock_optimized.STEP)
+- **Lộ trình tách module cho phần cứng thật (RPi + Pixhawk):** [TODO_HARDWARE_MODULES.md](file:///home/nxd/precision_landing_project_docs/precision_landing_sim/docs/TODO_HARDWARE_MODULES.md)
 
-## Start here
+## Chạy nhanh (Gazebo GUI + HUD)
+```bash
+./precision_landing_sim/run_sim.sh                    # World tĩnh (bãi H + dock tối ưu)
+./precision_landing_sim/run_demo_output1_aruco.sh       # Demo riêng Đầu ra 1 (ArUco 3 tầng + HUD)
+./precision_landing_sim/run_demo_output2_dock_flight.sh # Demo riêng Đầu ra 2 (PTFE + Dashboard)
+./precision_landing_sim/run_optimal_mission.sh          # Chạy hợp nhất đầy đủ Đầu ra 1 + 2
+```
 
-1.  Read `AGENTS.md`.
-2.  Read `docs/TEAM_WORKFLOW.md`.
-3.  Agree on the shared coordinate convention before exporting either
-    model.
-4.  Put the original files in `cad/source/`:
-    -   `drone.step`
-    -   `dock.step`
-5.  Person A follows the drone workflow; Person B follows the dock
-    workflow.
-6.  Use `docs/ANTIGRAVITY_STEP_TO_GAZEBO_PROMPT.md` as the task prompt,
-    filling in the assigned model and source path.
-7.  Integrate only after both standalone model validation gates pass.
-
-## Target environment
-
--   Ubuntu 22.04
--   Gazebo Harmonic
--   SDF model format compatible with the installed Gazebo version
--   FreeCAD or another approved CAD tool for STEP inspection and mesh
-    export
-
-## Milestones
-
--   M0: STEP intake and CAD inspection.
--   M1: Visual and collision mesh conversion.
--   M2: Standalone SDF models and validation.
--   M3: Combined drone + dock world.
--   M4: Nominal contact test and repeatability check.
--   M5: Parameterized landing-envelope experiments.
-
-## Important
-
-STEP is a CAD interchange format, not a complete Gazebo simulation
-model. Mass properties, inertial frames, collision geometry, sensor
-definitions and contact behavior require separate verification.
+## Cấu trúc thư mục
+- `cad/landing_dock_optimized.STEP` — File CAD tối ưu bệ đáp (`86 mm / 42°`, loe `±X`, hốc gimbal `7 mm`, bệ góc `Z = 80.36 mm`).
+- `docs/` — 2 báo cáo chính (`FINAL_OUTPUTS_SUMMARY.md`, `DESIGN_AND_CALCULATION_PROCESS.md`) và `figures/`.
+- `models/` — `xb_drone/` và `landing_dock_optimal/`.
+- `worlds/precision_landing.sdf` — File world mặc định duy nhất (bãi đáp chữ H `(0, 0)` → dock tối ưu `(3.0, 0)`).
+- `tools/validation/` — 3 script chạy mô phỏng vòng kín (`run_demo_output1_aruco.py`, `run_demo_output2_dock_flight.py`, `run_optimal_h_to_dock_mission.py`).
+- `tests/` — `world_overview.png`, báo cáo JSON & ảnh kiểm chứng (`mission/`).

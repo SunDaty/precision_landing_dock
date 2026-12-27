@@ -1,0 +1,418 @@
+<?xml version="1.0"?>
+<!--
+  ==============================================================================
+  landing_dock_optimal — Unified Optimal Precision Landing Dock (SDF 1.9)
+  ==============================================================================
+  Combines BOTH optimization outputs:
+    - Output 1 (ArUco & Camera 2K):
+        7-tag 3-tier cv2.aruco.DICT_ARUCO_MIP_36h12 (IDs 0..6), 1-cell white
+        quiet zone (black marker = 80% of quad scale; 8/10 cells).
+        Image top points toward dock_base +X (forward / drone nose).
+        NOTE for solvePnP: pass black marker side length (80% of quad scale):
+          ID 0 (SLOT_MICRO):   (+0.12261,  0.00000, +0.00520) m | quad 0.01500 m | black 0.012 m
+          ID 1 (FL):           (+0.13500, +0.25700, +0.08056) m | quad 0.15000 m | black 0.120 m
+          ID 2 (FR):           (+0.13500, -0.25700, +0.08056) m | quad 0.15000 m | black 0.120 m
+          ID 3 (RL):           (-0.13500, +0.25700, +0.08056) m | quad 0.15000 m | black 0.120 m
+          ID 4 (RR):           (-0.13500, -0.25700, +0.08056) m | quad 0.15000 m | black 0.120 m
+          ID 5 (SLOT_MED_FWD): (+0.16800,  0.00000, +0.00520) m | quad 0.05250 m | black 0.042 m
+          ID 6 (SLOT_MED_AFT): (+0.09800,  0.00000, +0.00520) m | quad 0.03000 m | black 0.024 m
+
+    - Output 2 (Optimized Dock Geometry & PTFE Liners):
+        Slot width: 86.00 mm | Main floor Z: 12.00 mm | Relief floor Z: 5.00 mm (X in [0.082, 0.210] m)
+        Single-plane wings: 42.0 deg (0.0 mm knee) | Capture half-width: 180.0 mm
+        Slot length: 420.0 mm | End flares: 45.0 mm @ 25.0 deg (510 mm overall)
+        Corner decks: 150x150 mm flush at Z_top = 80.36 mm
+
+  PROVISIONAL MATERIAL & CONTACT PARAMETERS NOTICE:
+    In Gazebo Harmonic (DART physics), effective friction = min(mu_drone, mu_dock).
+    With xb_drone currently set to mu = 1.0 (PROVISIONAL):
+      - mu_wings (PTFE liner / flares) = 0.220 (PROVISIONAL: PTFE-coated funnel)
+      - mu_floor / corner decks (PLA)  = 0.450 (PROVISIONAL: dry FDM PLA)
+      - restitution_coefficient        = 0.050 (PROVISIONAL: low-bounce rigid PLA)
+    Calibrate with bench tilt/slide tests on the physical printed dock.
+  ==============================================================================
+-->
+<sdf version="1.9">
+  <model name="landing_dock_optimal">
+    <static>true</static>
+    <pose>0 0 0 0 0 0</pose>
+
+    <link name="dock_base">
+      <!-- ==================== VISUAL GEOMETRY ============================== -->
+      <visual name="dock_body_visual">
+        <geometry>
+          <mesh>
+            <uri>model://landing_dock_optimal/meshes/visual/landing_dock_body.stl</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.26 0.29 0.33 1</ambient>
+          <diffuse>0.36 0.40 0.45 1</diffuse>
+          <specular>0.14 0.14 0.16 1</specular>
+          <pbr>
+            <metal>
+              <!-- PROVISIONAL matte FDM PLA appearance -->
+              <metalness>0.0</metalness>
+              <roughness>0.58</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+
+      <visual name="aruco_mounts_visual">
+        <geometry>
+          <mesh>
+            <uri>model://landing_dock_optimal/meshes/visual/aruco_corner_mounts.stl</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.18 0.20 0.23 1</ambient>
+          <diffuse>0.24 0.27 0.30 1</diffuse>
+          <specular>0.10 0.10 0.11 1</specular>
+          <pbr>
+            <metal>
+              <!-- PROVISIONAL matte FDM PLA corner mounts -->
+              <metalness>0.0</metalness>
+              <roughness>0.62</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+
+      <visual name="ptfe_liners_visual">
+        <geometry>
+          <mesh>
+            <uri>model://landing_dock_optimal/meshes/visual/wing_ptfe_liners.stl</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.16 0.42 0.56 1</ambient>
+          <diffuse>0.22 0.58 0.78 1</diffuse>
+          <specular>0.45 0.50 0.55 1</specular>
+          <pbr>
+            <metal>
+              <!-- PROVISIONAL slick PTFE-lined wings -->
+              <metalness>0.0</metalness>
+              <roughness>0.22</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+
+      <!-- ArUco ID 0: Inner Slot Micro Touchdown Tag (relief floor Z=0.0050 m -> decal 0.00520 m) -->
+      <!-- Total quad 0.01500 m (incl. 1-cell quiet zone); black marker = 0.012 m (80%) -->
+      <visual name="aruco_id0_slot_micro_visual">
+        <cast_shadows>false</cast_shadows>
+        <pose>0.12261 0.00000 0.00520 0 0 0</pose>
+        <geometry>
+          <mesh>
+            <uri>model://landing_dock_optimal/meshes/visual/aruco_quad_1x1.obj</uri>
+            <scale>0.01500 0.01500 1.0</scale>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.90 0.90 0.90 1</ambient>
+          <diffuse>1.00 1.00 1.00 1</diffuse>
+          <specular>0.02 0.02 0.02 1</specular>
+          <pbr>
+            <metal>
+              <albedo_map>model://landing_dock_optimal/materials/textures/aruco_mip_36h12_id0.png</albedo_map>
+              <metalness>0.0</metalness>
+              <roughness>0.92</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+
+      <!-- ArUco ID 1: Front-Left Corner Deck Tag (quad 0.15000 m flush; black = 0.120 m) -->
+      <visual name="aruco_id1_fl_visual">
+        <cast_shadows>false</cast_shadows>
+        <pose>0.13500 0.25700 0.08056 0 0 0</pose>
+        <geometry>
+          <mesh>
+            <uri>model://landing_dock_optimal/meshes/visual/aruco_quad_1x1.obj</uri>
+            <scale>0.15000 0.15000 1.0</scale>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.90 0.90 0.90 1</ambient>
+          <diffuse>1.00 1.00 1.00 1</diffuse>
+          <specular>0.02 0.02 0.02 1</specular>
+          <pbr>
+            <metal>
+              <albedo_map>model://landing_dock_optimal/materials/textures/aruco_mip_36h12_id1.png</albedo_map>
+              <metalness>0.0</metalness>
+              <roughness>0.92</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+
+      <!-- ArUco ID 2: Front-Right Corner Deck Tag (quad 0.15000 m flush; black = 0.120 m) -->
+      <visual name="aruco_id2_fr_visual">
+        <cast_shadows>false</cast_shadows>
+        <pose>0.13500 -0.25700 0.08056 0 0 0</pose>
+        <geometry>
+          <mesh>
+            <uri>model://landing_dock_optimal/meshes/visual/aruco_quad_1x1.obj</uri>
+            <scale>0.15000 0.15000 1.0</scale>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.90 0.90 0.90 1</ambient>
+          <diffuse>1.00 1.00 1.00 1</diffuse>
+          <specular>0.02 0.02 0.02 1</specular>
+          <pbr>
+            <metal>
+              <albedo_map>model://landing_dock_optimal/materials/textures/aruco_mip_36h12_id2.png</albedo_map>
+              <metalness>0.0</metalness>
+              <roughness>0.92</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+
+      <!-- ArUco ID 3: Rear-Left Corner Deck Tag (quad 0.15000 m flush; black = 0.120 m) -->
+      <visual name="aruco_id3_rl_visual">
+        <cast_shadows>false</cast_shadows>
+        <pose>-0.13500 0.25700 0.08056 0 0 0</pose>
+        <geometry>
+          <mesh>
+            <uri>model://landing_dock_optimal/meshes/visual/aruco_quad_1x1.obj</uri>
+            <scale>0.15000 0.15000 1.0</scale>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.90 0.90 0.90 1</ambient>
+          <diffuse>1.00 1.00 1.00 1</diffuse>
+          <specular>0.02 0.02 0.02 1</specular>
+          <pbr>
+            <metal>
+              <albedo_map>model://landing_dock_optimal/materials/textures/aruco_mip_36h12_id3.png</albedo_map>
+              <metalness>0.0</metalness>
+              <roughness>0.92</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+
+      <!-- ArUco ID 4: Rear-Right Corner Deck Tag (quad 0.15000 m flush; black = 0.120 m) -->
+      <visual name="aruco_id4_rr_visual">
+        <cast_shadows>false</cast_shadows>
+        <pose>-0.13500 -0.25700 0.08056 0 0 0</pose>
+        <geometry>
+          <mesh>
+            <uri>model://landing_dock_optimal/meshes/visual/aruco_quad_1x1.obj</uri>
+            <scale>0.15000 0.15000 1.0</scale>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.90 0.90 0.90 1</ambient>
+          <diffuse>1.00 1.00 1.00 1</diffuse>
+          <specular>0.02 0.02 0.02 1</specular>
+          <pbr>
+            <metal>
+              <albedo_map>model://landing_dock_optimal/materials/textures/aruco_mip_36h12_id4.png</albedo_map>
+              <metalness>0.0</metalness>
+              <roughness>0.92</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+
+      <!-- ArUco ID 5: Inner Slot Medium Forward Tag (quad 0.05250 m; black = 0.042 m) -->
+      <!-- X span: [0.14175, 0.19425] m; +11.64 mm gap to ID 0, +15.75 mm inside +0.210 m end -->
+      <visual name="aruco_id5_slot_med_fwd_visual">
+        <cast_shadows>false</cast_shadows>
+        <pose>0.16800 0.00000 0.00520 0 0 0</pose>
+        <geometry>
+          <mesh>
+            <uri>model://landing_dock_optimal/meshes/visual/aruco_quad_1x1.obj</uri>
+            <scale>0.05250 0.05250 1.0</scale>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.90 0.90 0.90 1</ambient>
+          <diffuse>1.00 1.00 1.00 1</diffuse>
+          <specular>0.02 0.02 0.02 1</specular>
+          <pbr>
+            <metal>
+              <albedo_map>model://landing_dock_optimal/materials/textures/aruco_mip_36h12_id5.png</albedo_map>
+              <metalness>0.0</metalness>
+              <roughness>0.92</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+
+      <!-- ArUco ID 6: Inner Slot Medium Aft Tag (quad 0.03000 m; black = 0.024 m) -->
+      <!-- X span: [0.08300, 0.11300] m; +1.00 mm inside +0.082 m step, +2.11 mm gap to ID 0 -->
+      <visual name="aruco_id6_slot_med_aft_visual">
+        <cast_shadows>false</cast_shadows>
+        <pose>0.09800 0.00000 0.00520 0 0 0</pose>
+        <geometry>
+          <mesh>
+            <uri>model://landing_dock_optimal/meshes/visual/aruco_quad_1x1.obj</uri>
+            <scale>0.03000 0.03000 1.0</scale>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.90 0.90 0.90 1</ambient>
+          <diffuse>1.00 1.00 1.00 1</diffuse>
+          <specular>0.02 0.02 0.02 1</specular>
+          <pbr>
+            <metal>
+              <albedo_map>model://landing_dock_optimal/materials/textures/aruco_mip_36h12_id6.png</albedo_map>
+              <metalness>0.0</metalness>
+              <roughness>0.92</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+
+      <!-- ==================== ANALYTICAL COLLISIONS (14 boxes) ==================== -->
+      <!-- Friction/restitution values are PROVISIONAL until bench-measured.          -->
+      <!-- DART effective mu = min(mu_drone=1.0, mu_dock).                            -->
+      <collision name="floor_main_col">
+        <pose>-0.06400 0.00000 0.00600 0 0 0</pose>
+        <geometry><box><size>0.29200 0.08600 0.01200</size></box></geometry>
+        <surface>
+          <contact><ode><min_depth>0.0005</min_depth><max_vel>10.0</max_vel></ode></contact>
+          <bounce><restitution_coefficient>0.050</restitution_coefficient><threshold>0.2</threshold></bounce>
+          <!-- PROVISIONAL dry FDM PLA -->
+          <friction><ode><mu>0.450</mu><mu2>0.450</mu2></ode></friction>
+        </surface>
+      </collision>
+      <collision name="floor_relief_col">
+        <pose>0.14600 0.00000 0.00250 0 0 0</pose>
+        <geometry><box><size>0.12800 0.08600 0.00500</size></box></geometry>
+        <surface>
+          <contact><ode><min_depth>0.0005</min_depth><max_vel>10.0</max_vel></ode></contact>
+          <bounce><restitution_coefficient>0.050</restitution_coefficient><threshold>0.2</threshold></bounce>
+          <!-- PROVISIONAL dry FDM PLA -->
+          <friction><ode><mu>0.450</mu><mu2>0.450</mu2></ode></friction>
+        </surface>
+      </collision>
+      <collision name="wing_left_col">
+        <pose>0.00000 0.11351 0.07145 0.733038 0 0</pose>
+        <geometry><box><size>0.42000 0.18435 0.00600</size></box></geometry>
+        <surface>
+          <contact><ode><min_depth>0.0005</min_depth><max_vel>10.0</max_vel></ode></contact>
+          <bounce><restitution_coefficient>0.050</restitution_coefficient><threshold>0.2</threshold></bounce>
+          <!-- PROVISIONAL PTFE liner -->
+          <friction><ode><mu>0.220</mu><mu2>0.220</mu2></ode></friction>
+        </surface>
+      </collision>
+      <collision name="wing_right_col">
+        <pose>0.00000 -0.11351 0.07145 -0.733038 0 0</pose>
+        <geometry><box><size>0.42000 0.18435 0.00600</size></box></geometry>
+        <surface>
+          <contact><ode><min_depth>0.0005</min_depth><max_vel>10.0</max_vel></ode></contact>
+          <bounce><restitution_coefficient>0.050</restitution_coefficient><threshold>0.2</threshold></bounce>
+          <!-- PROVISIONAL PTFE liner -->
+          <friction><ode><mu>0.220</mu><mu2>0.220</mu2></ode></friction>
+        </surface>
+      </collision>
+      <collision name="end_flare_front_col">
+        <pose>0.23377 0.00000 0.01277 0 -0.436332 0</pose>
+        <geometry><box><size>0.04965 0.16600 0.00600</size></box></geometry>
+        <surface>
+          <contact><ode><min_depth>0.0005</min_depth><max_vel>10.0</max_vel></ode></contact>
+          <bounce><restitution_coefficient>0.050</restitution_coefficient><threshold>0.2</threshold></bounce>
+          <!-- PROVISIONAL PTFE liner -->
+          <friction><ode><mu>0.220</mu><mu2>0.220</mu2></ode></friction>
+        </surface>
+      </collision>
+      <collision name="end_flare_rear_col">
+        <pose>-0.23377 0.00000 0.01977 0 0.436332 0</pose>
+        <geometry><box><size>0.04965 0.16600 0.00600</size></box></geometry>
+        <surface>
+          <contact><ode><min_depth>0.0005</min_depth><max_vel>10.0</max_vel></ode></contact>
+          <bounce><restitution_coefficient>0.050</restitution_coefficient><threshold>0.2</threshold></bounce>
+          <!-- PROVISIONAL PTFE liner -->
+          <friction><ode><mu>0.220</mu><mu2>0.220</mu2></ode></friction>
+        </surface>
+      </collision>
+      <collision name="corner_plate_fl_col">
+        <pose>0.13500 0.25700 0.07836 0 0 0</pose>
+        <geometry><box><size>0.15000 0.15000 0.00400</size></box></geometry>
+        <surface>
+          <contact><ode><min_depth>0.0005</min_depth><max_vel>10.0</max_vel></ode></contact>
+          <bounce><restitution_coefficient>0.050</restitution_coefficient><threshold>0.2</threshold></bounce>
+          <!-- PROVISIONAL dry FDM PLA -->
+          <friction><ode><mu>0.450</mu><mu2>0.450</mu2></ode></friction>
+        </surface>
+      </collision>
+      <collision name="corner_leg_fl_col">
+        <pose>0.13500 0.32800 0.03818 0 0 0</pose>
+        <geometry><box><size>0.15000 0.00800 0.07636</size></box></geometry>
+        <surface>
+          <contact><ode><min_depth>0.0005</min_depth><max_vel>10.0</max_vel></ode></contact>
+          <bounce><restitution_coefficient>0.050</restitution_coefficient><threshold>0.2</threshold></bounce>
+          <!-- PROVISIONAL dry FDM PLA -->
+          <friction><ode><mu>0.450</mu><mu2>0.450</mu2></ode></friction>
+        </surface>
+      </collision>
+      <collision name="corner_plate_fr_col">
+        <pose>0.13500 -0.25700 0.07836 0 0 0</pose>
+        <geometry><box><size>0.15000 0.15000 0.00400</size></box></geometry>
+        <surface>
+          <contact><ode><min_depth>0.0005</min_depth><max_vel>10.0</max_vel></ode></contact>
+          <bounce><restitution_coefficient>0.050</restitution_coefficient><threshold>0.2</threshold></bounce>
+          <!-- PROVISIONAL dry FDM PLA -->
+          <friction><ode><mu>0.450</mu><mu2>0.450</mu2></ode></friction>
+        </surface>
+      </collision>
+      <collision name="corner_leg_fr_col">
+        <pose>0.13500 -0.32800 0.03818 0 0 0</pose>
+        <geometry><box><size>0.15000 0.00800 0.07636</size></box></geometry>
+        <surface>
+          <contact><ode><min_depth>0.0005</min_depth><max_vel>10.0</max_vel></ode></contact>
+          <bounce><restitution_coefficient>0.050</restitution_coefficient><threshold>0.2</threshold></bounce>
+          <!-- PROVISIONAL dry FDM PLA -->
+          <friction><ode><mu>0.450</mu><mu2>0.450</mu2></ode></friction>
+        </surface>
+      </collision>
+      <collision name="corner_plate_rl_col">
+        <pose>-0.13500 0.25700 0.07836 0 0 0</pose>
+        <geometry><box><size>0.15000 0.15000 0.00400</size></box></geometry>
+        <surface>
+          <contact><ode><min_depth>0.0005</min_depth><max_vel>10.0</max_vel></ode></contact>
+          <bounce><restitution_coefficient>0.050</restitution_coefficient><threshold>0.2</threshold></bounce>
+          <!-- PROVISIONAL dry FDM PLA -->
+          <friction><ode><mu>0.450</mu><mu2>0.450</mu2></ode></friction>
+        </surface>
+      </collision>
+      <collision name="corner_leg_rl_col">
+        <pose>-0.13500 0.32800 0.03818 0 0 0</pose>
+        <geometry><box><size>0.15000 0.00800 0.07636</size></box></geometry>
+        <surface>
+          <contact><ode><min_depth>0.0005</min_depth><max_vel>10.0</max_vel></ode></contact>
+          <bounce><restitution_coefficient>0.050</restitution_coefficient><threshold>0.2</threshold></bounce>
+          <!-- PROVISIONAL dry FDM PLA -->
+          <friction><ode><mu>0.450</mu><mu2>0.450</mu2></ode></friction>
+        </surface>
+      </collision>
+      <collision name="corner_plate_rr_col">
+        <pose>-0.13500 -0.25700 0.07836 0 0 0</pose>
+        <geometry><box><size>0.15000 0.15000 0.00400</size></box></geometry>
+        <surface>
+          <contact><ode><min_depth>0.0005</min_depth><max_vel>10.0</max_vel></ode></contact>
+          <bounce><restitution_coefficient>0.050</restitution_coefficient><threshold>0.2</threshold></bounce>
+          <!-- PROVISIONAL dry FDM PLA -->
+          <friction><ode><mu>0.450</mu><mu2>0.450</mu2></ode></friction>
+        </surface>
+      </collision>
+      <collision name="corner_leg_rr_col">
+        <pose>-0.13500 -0.32800 0.03818 0 0 0</pose>
+        <geometry><box><size>0.15000 0.00800 0.07636</size></box></geometry>
+        <surface>
+          <contact><ode><min_depth>0.0005</min_depth><max_vel>10.0</max_vel></ode></contact>
+          <bounce><restitution_coefficient>0.050</restitution_coefficient><threshold>0.2</threshold></bounce>
+          <!-- PROVISIONAL dry FDM PLA -->
+          <friction><ode><mu>0.450</mu><mu2>0.450</mu2></ode></friction>
+        </surface>
+      </collision>
+    </link>
+  </model>
+</sdf>

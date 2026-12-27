@@ -1,0 +1,354 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <world name="precision_landing">
+    <physics name="1ms" type="ignore">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <plugin filename="gz-sim-physics-system"
+            name="gz::sim::systems::Physics">
+    </plugin>
+    <plugin filename="gz-sim-sensors-system"
+            name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-user-commands-system"
+            name="gz::sim::systems::UserCommands">
+    </plugin>
+    <plugin filename="gz-sim-scene-broadcaster-system"
+            name="gz::sim::systems::SceneBroadcaster">
+    </plugin>
+    <plugin filename="gz-sim-imu-system"
+            name="gz::sim::systems::Imu">
+    </plugin>
+    <plugin filename="gz-sim-navsat-system"
+            name="gz::sim::systems::NavSat">
+    </plugin>
+
+    <scene>
+      <ambient>0.65 0.68 0.72 1</ambient>
+      <background>0.75 0.84 0.94 1</background>
+      <sky></sky>
+      <shadows>true</shadows>
+    </scene>
+
+    <spherical_coordinates>
+      <latitude_deg>-35.363262</latitude_deg>
+      <longitude_deg>149.165237</longitude_deg>
+      <elevation>584</elevation>
+      <heading_deg>0</heading_deg>
+      <surface_model>EARTH_WGS84</surface_model>
+    </spherical_coordinates>
+
+    <!-- =================================================================== -->
+    <!-- GUI: 3D view framing H pad + xb_drone (0,0) and dock (3.0,0)        -->
+    <!--      plus docked live 2K downward camera panel.                     -->
+    <!-- =================================================================== -->
+    <gui fullscreen="0">
+      <plugin filename="MinimalScene" name="3D View">
+        <gz-gui>
+          <title>3D View</title>
+          <property type="bool" key="showTitleBar">false</property>
+          <property type="string" key="state">docked</property>
+        </gz-gui>
+        <engine>ogre2</engine>
+        <scene>scene</scene>
+        <ambient_light>0.45 0.45 0.48</ambient_light>
+        <background_color>0.75 0.84 0.94</background_color>
+        <camera_pose>-1.10 -2.60 1.65 0 0.406 0.805</camera_pose>
+      </plugin>
+
+      <plugin filename="EntityContextMenuPlugin" name="Entity context menu">
+        <gz-gui>
+          <property key="state" type="string">floating</property>
+          <property key="width" type="double">5</property>
+          <property key="height" type="double">5</property>
+          <property key="showTitleBar" type="bool">false</property>
+        </gz-gui>
+      </plugin>
+      <plugin filename="GzSceneManager" name="Scene Manager">
+        <gz-gui>
+          <property key="resizable" type="bool">false</property>
+          <property key="width" type="double">5</property>
+          <property key="height" type="double">5</property>
+          <property key="state" type="string">floating</property>
+          <property key="showTitleBar" type="bool">false</property>
+        </gz-gui>
+      </plugin>
+      <plugin filename="InteractiveViewControl" name="Interactive view control">
+        <gz-gui>
+          <property key="resizable" type="bool">false</property>
+          <property key="width" type="double">5</property>
+          <property key="height" type="double">5</property>
+          <property key="state" type="string">floating</property>
+          <property key="showTitleBar" type="bool">false</property>
+        </gz-gui>
+      </plugin>
+      <plugin filename="CameraTracking" name="Camera Tracking">
+        <gz-gui>
+          <property key="resizable" type="bool">false</property>
+          <property key="width" type="double">5</property>
+          <property key="height" type="double">5</property>
+          <property key="state" type="string">floating</property>
+          <property key="showTitleBar" type="bool">false</property>
+        </gz-gui>
+      </plugin>
+
+      <plugin filename="WorldControl" name="World control">
+        <gz-gui>
+          <title>World control</title>
+          <property type="bool" key="showTitleBar">false</property>
+          <property type="bool" key="resizable">false</property>
+          <property type="double" key="height">72</property>
+          <property type="double" key="z">1</property>
+          <property type="string" key="state">floating</property>
+          <anchors target="3D View">
+            <line own="left" target="left"/>
+            <line own="bottom" target="bottom"/>
+          </anchors>
+        </gz-gui>
+        <play_pause>true</play_pause>
+        <step>true</step>
+        <start_paused>false</start_paused>
+        <use_event>true</use_event>
+      </plugin>
+
+      <plugin filename="WorldStats" name="World stats">
+        <gz-gui>
+          <title>World stats</title>
+          <property type="bool" key="showTitleBar">false</property>
+          <property type="bool" key="resizable">false</property>
+          <property type="double" key="height">110</property>
+          <property type="double" key="width">290</property>
+          <property type="double" key="z">1</property>
+          <property type="string" key="state">floating</property>
+          <anchors target="3D View">
+            <line own="right" target="right"/>
+            <line own="bottom" target="bottom"/>
+          </anchors>
+        </gz-gui>
+        <sim_time>true</sim_time>
+        <real_time>true</real_time>
+        <real_time_factor>true</real_time_factor>
+        <iterations>true</iterations>
+      </plugin>
+
+      <!-- Live 2K Downward Camera Panel — pre-subscribed automatically on startup -->
+      <plugin filename="ImageDisplay" name="Image Display">
+        <gz-gui>
+          <title>XB Drone 2K Camera</title>
+          <property key="state" type="string">docked</property>
+        </gz-gui>
+        <topic>/xb_drone/camera/image</topic>
+        <topic_picker>false</topic_picker>
+      </plugin>
+    </gui>
+
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 15 0 0 0</pose>
+      <diffuse>0.95 0.94 0.90 1</diffuse>
+      <specular>0.6 0.6 0.6 1</specular>
+      <attenuation>
+        <range>1000</range>
+        <constant>0.9</constant>
+        <linear>0.01</linear>
+        <quadratic>0.001</quadratic>
+      </attenuation>
+      <direction>-0.45 0.25 -0.86</direction>
+    </light>
+
+    <!-- Flat Concrete Ground Plane -->
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>100 100</size>
+            </plane>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>1.0</mu>
+                <mu2>1.0</mu2>
+              </ode>
+            </friction>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>100 100</size>
+            </plane>
+          </geometry>
+          <material>
+            <ambient>0.62 0.64 0.66 1</ambient>
+            <diffuse>0.66 0.68 0.70 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Flush Visual-Only H Landing Pad at (0, 0, 0) (1.0 x 1.0 m, zero collision) -->
+    <!-- Orange +X forward chevron points directly toward the landing_dock at (3.0, 0, 0). -->
+    <model name="landing_pad_target">
+      <static>true</static>
+      <pose>0 0 0.0005 0 0 0</pose>
+      <link name="pad_link">
+        <!-- Outer white border (1.00 x 1.00 m) -->
+        <visual name="pad_border">
+          <cast_shadows>false</cast_shadows>
+          <pose>0 0 0.0000 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>1.00 1.00 0.001</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.94 0.95 0.96 1</ambient>
+            <diffuse>0.96 0.97 0.98 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+
+        <!-- Dark slate inner pad (0.90 x 0.90 m) -->
+        <visual name="pad_inner">
+          <cast_shadows>false</cast_shadows>
+          <pose>0 0 0.0002 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.90 0.90 0.001</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.12 0.14 0.17 1</ambient>
+            <diffuse>0.15 0.17 0.21 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+
+        <!-- Concentric yellow-gold outer circle (r = 0.36 m) -->
+        <visual name="pad_ring_outer">
+          <cast_shadows>false</cast_shadows>
+          <pose>0 0 0.0004 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.36</radius>
+              <length>0.001</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.92 0.72 0.10 1</ambient>
+            <diffuse>0.95 0.76 0.12 1</diffuse>
+            <specular>0.10 0.10 0.10 1</specular>
+          </material>
+        </visual>
+
+        <!-- Concentric dark disc inside ring (r = 0.31 m) -->
+        <visual name="pad_ring_inner">
+          <cast_shadows>false</cast_shadows>
+          <pose>0 0 0.0006 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.31</radius>
+              <length>0.001</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.12 0.14 0.17 1</ambient>
+            <diffuse>0.15 0.17 0.21 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+
+        <!-- Bold White 'H' (left bar, right bar, crossbar) -->
+        <visual name="pad_h_left">
+          <cast_shadows>false</cast_shadows>
+          <pose>0 0.11 0.0008 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.34 0.06 0.001</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.95 0.96 0.98 1</ambient>
+            <diffuse>0.98 0.99 1.00 1</diffuse>
+          </material>
+        </visual>
+        <visual name="pad_h_right">
+          <cast_shadows>false</cast_shadows>
+          <pose>0 -0.11 0.0008 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.34 0.06 0.001</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.95 0.96 0.98 1</ambient>
+            <diffuse>0.98 0.99 1.00 1</diffuse>
+          </material>
+        </visual>
+        <visual name="pad_h_cross">
+          <cast_shadows>false</cast_shadows>
+          <pose>0 0 0.0008 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.06 0.22 0.001</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.95 0.96 0.98 1</ambient>
+            <diffuse>0.98 0.99 1.00 1</diffuse>
+          </material>
+        </visual>
+
+        <!-- Forward (+X) orange-red orientation chevron pointing toward dock -->
+        <visual name="pad_fwd_left">
+          <cast_shadows>false</cast_shadows>
+          <pose>0.395 0.032 0.0008 0 0 -0.785398</pose>
+          <geometry>
+            <box>
+              <size>0.10 0.025 0.001</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.90 0.24 0.14 1</ambient>
+            <diffuse>0.95 0.28 0.16 1</diffuse>
+          </material>
+        </visual>
+        <visual name="pad_fwd_right">
+          <cast_shadows>false</cast_shadows>
+          <pose>0.395 -0.032 0.0008 0 0 0.785398</pose>
+          <geometry>
+            <box>
+              <size>0.10 0.025 0.001</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.90 0.24 0.14 1</ambient>
+            <diffuse>0.95 0.28 0.16 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- XB Drone spawned flush on the H landing pad at (0, 0, 0) -->
+    <include>
+      <uri>model://xb_drone</uri>
+      <pose>0 0 0.002 0 0 0</pose>
+    </include>
+
+    <!-- Unified Optimal Landing Dock (7-tag MIP_36h12 + 86 mm / 42 deg PTFE funnel) at (3.0, 0, 0) -->
+    <!-- Clear open ground between H pad edge (+0.50 m) and dock outer flare (+2.745 m) -->
+    <include>
+      <uri>model://landing_dock_optimal</uri>
+      <pose>3.0 0.0 0.0 0 0 0</pose>
+    </include>
+  </world>
+</sdf>
