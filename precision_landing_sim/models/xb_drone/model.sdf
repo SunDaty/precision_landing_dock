@@ -19,10 +19,12 @@
   PROVISIONAL PARAMETERS NOTICE:
     The following parameters are PROVISIONAL until confirmed by SolidWorks Mass
     Properties CSV, bench weighing, or physical sensor calibration:
-      - Total mass (1.651 kg), CoM, and inertia tensor (uniform-density scaled)
+      - Total mass (1.800 kg), CoM, and inertia tensor (uniform-density scaled)
       - Surface contact friction (mu = mu2 = 1.0)
       - Propeller aerodynamics (LiftDrag cla/cda/area/a0 & ArduPilot multiplier)
       - Downward camera HFOV (80 deg), update_rate (15 Hz), clip planes, distortion
+      - Rotor ground effect & V-funnel recirculation/OU turbulence parameters
+        (RotorGroundEffectPlugin; override via XB_GROUND_EFFECT=off|nominal|strong)
   ==============================================================================
 -->
 <sdf version="1.9">
@@ -38,19 +40,19 @@
         <angular>0.0</angular>
       </velocity_decay>
 
-      <!-- PROVISIONAL: Uniform-density CAD volume scaling to 1.50 kg base_link
-           (total vehicle mass = 1.50 base + 0.05 imu + 0.001 cam + 4*0.025 rotors = 1.651 kg).
+      <!-- PROVISIONAL: Uniform-density CAD volume scaling to 1.649 kg base_link
+           (total vehicle mass = 1.649 base + 0.05 imu + 0.001 cam + 4*0.025 rotors = 1.800 kg).
            Replace with real SolidWorks Mass Properties CSV or weighed values when available. -->
       <inertial>
         <pose>0.01008 0.00011 0.05522 0 0 0</pose>
-        <mass>1.50</mass>
+        <mass>1.649</mass>
         <inertia>
-          <ixx>0.008703</ixx>
-          <ixy>-0.000018</ixy>
-          <ixz>-0.000574</ixz>
-          <iyy>0.015361</iyy>
+          <ixx>0.009568</ixx>
+          <ixy>-0.000020</ixy>
+          <ixz>-0.000631</ixz>
+          <iyy>0.016887</iyy>
           <iyz>0.000002</iyz>
-          <izz>0.018333</izz>
+          <izz>0.020154</izz>
         </inertia>
       </inertial>
 
@@ -915,7 +917,7 @@
       <!-- Scoped relative to model xb_drone -->
       <imuName>imu_link::imu_sensor</imuName>
 
-      <!-- PROVISIONAL motor speed scaling (580 rad/s max -> ~40% hover throttle, ~2.6:1 T/W at 1.651 kg) -->
+      <!-- PROVISIONAL motor speed scaling (580 rad/s max -> ~40-41% hover throttle, ~2.38:1 T/W at 1.800 kg) -->
       <control channel="0">
         <jointName>rotor_0_joint</jointName>
         <useForce>1</useForce>
@@ -987,6 +989,61 @@
         <cmd_min>-2.5</cmd_min>
         <controlVelocitySlowdownSim>1</controlVelocitySlowdownSim>
       </control>
+    </plugin>
+
+    <!-- =================================================================== -->
+    <!-- Rotor Ground Effect, V-Funnel Recirculation & OU Turbulence (1 kHz) -->
+    <!-- All aerodynamic coefficients below are PROVISIONAL until bench ID.  -->
+    <!-- Runtime A/B/C override (no SDF edit needed):                        -->
+    <!--   XB_GROUND_EFFECT=off|nominal|strong                               -->
+    <!--   XB_GE_IGE=0|1  XB_GE_RECIRC=0|1  XB_GE_TURB=0|1  XB_GE_SEED=<int> -->
+    <!-- =================================================================== -->
+    <plugin filename="libRotorGroundEffectPlugin.so"
+            name="xb_aero::RotorGroundEffectPlugin">
+      <enabled>true</enabled>
+      <preset>nominal</preset>
+      <base_link_name>base_link</base_link_name>
+      <dock_model_name>landing_dock_optimal</dock_model_name>
+      <!-- Fallback pose if dock entity not found (matches precision_landing.sdf) -->
+      <dock_pose>3.20 1.40 0.0 0 0 0.5235988</dock_pose>
+      <telemetry_topic>/xb_drone/ground_effect/state</telemetry_topic>
+      <telemetry_rate_hz>50</telemetry_rate_hz>
+
+      <!-- Independent component toggles -->
+      <enable_ige>true</enable_ige>
+      <enable_recirc>true</enable_recirc>
+      <enable_turb>true</enable_turb>
+
+      <!-- PROVISIONAL rotor reference (calibrated to LiftDrag blades + 1.800 kg) -->
+      <rotor_radius_m>0.1524</rotor_radius_m>
+      <thrust_coeff_kt>3.144e-5</thrust_coeff_kt>
+      <omega_deadband_rad_s>30.0</omega_deadband_rad_s>
+      <mg_ref_n>17.652</mg_ref_n>
+
+      <!-- PROVISIONAL Component 1: Vertical IGE (Sanchez-Cuevas 2017 + clamp) -->
+      <k_ige>1.0</k_ige>
+      <k_body_fountain>0.50</k_body_fountain>
+      <delta_f_max>0.35</delta_f_max>
+      <h_min_m>0.085</h_min_m>
+      <h_fade_start_m>0.48</h_fade_start_m>
+      <h_fade_end_m>0.68</h_fade_end_m>
+
+      <!-- PROVISIONAL Component 2: 42 deg V-funnel asymmetric recirculation -->
+      <k_recirc>1.0</k_recirc>
+      <recirc_fx_n>0.35</recirc_fx_n>
+      <recirc_fy_n>0.65</recirc_fy_n>
+      <recirc_tx_nm>-0.065</recirc_tx_nm>
+      <recirc_ty_nm>0.035</recirc_ty_nm>
+      <recirc_tz_nm>0.025</recirc_tz_nm>
+
+      <!-- PROVISIONAL Component 3: Fixed-seed band-limited OU turbulence -->
+      <k_turb>1.0</k_turb>
+      <turb_tau_s>0.25</turb_tau_s>
+      <turb_sigma_fxy_n>0.22</turb_sigma_fxy_n>
+      <turb_sigma_fz_n>0.30</turb_sigma_fz_n>
+      <turb_sigma_txy_nm>0.018</turb_sigma_txy_nm>
+      <turb_sigma_tz_nm>0.010</turb_sigma_tz_nm>
+      <seed>42</seed>
     </plugin>
   </model>
 </sdf>

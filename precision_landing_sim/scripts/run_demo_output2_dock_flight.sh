@@ -4,7 +4,7 @@
 # -> passive self-centering straight into the slot with 0 us PWM wall-fight.
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 echo "================================================================="
 echo "  OUTPUT 2 DEMO: Optimal PTFE Dock & Flight Envelope Dashboard"

@@ -3,7 +3,7 @@
 # Starts from H-pad (0, 0) -> staged holds at 2.8 m, 1.1 m, 0.40 m, and 0.08 m.
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 echo "================================================================="
 echo "  OUTPUT 1 DEMO: ArUco 7-Tag 3-Tier (MIP_36h12) & 2K Vision HUD"

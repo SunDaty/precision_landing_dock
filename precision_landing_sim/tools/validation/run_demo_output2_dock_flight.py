@@ -41,11 +41,13 @@ from pymavlink import mavutil
 import gz.transport13 as gzt
 from gz.msgs10.image_pb2 import Image
 from gz.msgs10.pose_v_pb2 import Pose_V
+from gz.msgs10.float_v_pb2 import Float_V
 
 
 SIM_ROOT = Path("/home/nxd/precision_landing_project_docs/precision_landing_sim")
 WORLD_SDF = SIM_ROOT / "worlds/precision_landing.sdf"
 MODELS_DIR = SIM_ROOT / "models"
+LOCAL_PLUGIN_DIR = SIM_ROOT / "plugins/build"
 PLUGIN_DIR = Path("/home/nxd/ardupilot_gazebo/build")
 ARDUCOPTER_BIN = Path("/home/nxd/ardupilot/build/sitl/bin/arducopter")
 PARAM_DEFAULTS = (
@@ -59,12 +61,50 @@ REPORT_JSON = OUT_DIR / "output2_dock_flight_report.json"
 
 CAMERA_TOPIC = "/xb_drone/camera/image"
 POSE_TOPIC = "/world/precision_landing/dynamic_pose/info"
-DOCK_WORLD_XYZ = np.array([3.0, 0.0, 0.0], dtype=np.float64)
+GE_TOPIC = "/xb_drone/ground_effect/state"
+DOCK_WORLD_XYZ = np.array([3.20, 1.40, 0.0], dtype=np.float64)
+DOCK_YAW_ENU_RAD = math.radians(30.0)
+DOCK_YAW_NED_RAD = math.pi / 2.0 - DOCK_YAW_ENU_RAD
 MAIN_FLOOR_Z = 0.012
-OFFSET_Y_TARGET_M = 0.040  # Intentional +40 mm offset over left 42 deg PTFE wing
+OFFSET_Y_TARGET_M = 0.040  # Intentional +40 mm lateral offset in dock frame
 CUTOFF_H_ABOVE_FLOOR_M = 0.042
 FORCE_DISARM_MAGIC = 21196
 MAV_SYS_STATUS_PREARM_CHECK = 0x10000000
+
+
+def world_to_dock_frame(gt: dict[str, float]) -> tuple[float, float, float]:
+    dx_w = gt["x"] - DOCK_WORLD_XYZ[0]
+    dy_w = gt["y"] - DOCK_WORLD_XYZ[1]
+    c = math.cos(DOCK_YAW_ENU_RAD)
+    s = math.sin(DOCK_YAW_ENU_RAD)
+    dx_d = c * dx_w + s * dy_w
+    dy_d = -s * dx_w + c * dy_w
+    dyaw = (gt["yaw"] - math.degrees(DOCK_YAW_ENU_RAD) + 180.0) % 360.0 - 180.0
+    return dx_d, dy_d, dyaw
+
+
+def build_temp_world(dock: str, friction: str, out_dir: Path) -> Path:
+    """Create temporary world SDF in /tmp/ for baseline dock or optimal PLA override."""
+    txt = WORLD_SDF.read_text(encoding="utf-8")
+    if dock == "baseline":
+        txt = txt.replace("model://landing_dock_optimal", "model://landing_dock_baseline")
+    elif friction == "pla":
+        # Create a temporary PLA copy of landing_dock_optimal (mu_wing = 0.40, mu_floor = 0.45)
+        tmp_models = out_dir / "models"
+        dst = tmp_models / "landing_dock_optimal_pla"
+        if dst.exists():
+            shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(MODELS_DIR / "landing_dock_optimal", dst)
+        sdf_p = dst / "model.sdf"
+        msdf = sdf_p.read_text(encoding="utf-8")
+        msdf = msdf.replace('name="landing_dock_optimal"', 'name="landing_dock_optimal_pla"')
+        msdf = msdf.replace("model://landing_dock_optimal/", "model://landing_dock_optimal_pla/")
+        msdf = msdf.replace("<mu>0.220</mu><mu2>0.220</mu2>", "<mu>0.400</mu><mu2>0.400</mu2>")
+        sdf_p.write_text(msdf, encoding="utf-8")
+        txt = txt.replace("model://landing_dock_optimal", "model://landing_dock_optimal_pla")
+    out_world = out_dir / "temp_world.sdf"
+    out_world.write_text(txt, encoding="utf-8")
+    return out_world
 
 
 def make_gz_env() -> dict[str, str]:
@@ -79,7 +119,7 @@ def make_gz_env() -> dict[str, str]:
         else:
             env.pop("QT_PLUGIN_PATH", None)
     env["GZ_SIM_RESOURCE_PATH"] = f"{MODELS_DIR}:{env.get('GZ_SIM_RESOURCE_PATH', '')}"
-    env["GZ_SIM_SYSTEM_PLUGIN_PATH"] = f"{PLUGIN_DIR}:{env.get('GZ_SIM_SYSTEM_PLUGIN_PATH', '')}"
+    env["GZ_SIM_SYSTEM_PLUGIN_PATH"] = f"{LOCAL_PLUGIN_DIR}:{PLUGIN_DIR}:{env.get('GZ_SIM_SYSTEM_PLUGIN_PATH', '')}"
     return env
 
 
@@ -145,8 +185,9 @@ def render_output2_dashboard(
     cv2.rectangle(canvas, (24, 80), (664, 440), (70, 160, 220), 2)
 
     # Draw lateral slot & funnel envelope bar under camera view
-    dy_mm = (gt["y"] - DOCK_WORLD_XYZ[1]) * 1000.0
-    dx_mm = (gt["x"] - DOCK_WORLD_XYZ[0]) * 1000.0
+    dx_d, dy_d, _ = world_to_dock_frame(gt)
+    dy_mm = dy_d * 1000.0
+    dx_mm = dx_d * 1000.0
     h_floor_mm = (gt["z"] - MAIN_FLOOR_Z) * 1000.0
     cv2.putText(canvas, "OUTPUT 2: OPTIMAL PTFE DOCK (86mm / 42deg) & FLIGHT ENVELOPE", (24, 44), cv2.FONT_HERSHEY_SIMPLEX, 0.68, (100, 215, 255), 2, cv2.LINE_AA)
     cv2.putText(canvas, f"PHASE: {phase}", (24, 68), cv2.FONT_HERSHEY_SIMPLEX, 0.54, (235, 240, 248), 1, cv2.LINE_AA)
@@ -293,6 +334,81 @@ class GroundTruthPoseReceiver:
             return dict(self._pose)
 
 
+class GroundEffectReceiver:
+    def __init__(self, topic: str) -> None:
+        self._lock = threading.Lock()
+        self._data: list[float] = [0.0] * 14
+        self._node = gzt.Node()
+        self._ok = bool(self._node.subscribe(Float_V, topic, self._on_msg))
+
+    def _on_msg(self, msg: Float_V) -> None:
+        if len(msg.data) >= 14:
+            with self._lock:
+                self._data = [float(v) for v in msg.data[:14]]
+
+    def get(self) -> dict[str, float]:
+        with self._lock:
+            d = self._data
+        return {
+            "ge_sim_t": d[0],
+            "ge_enabled": d[1],
+            "ge_t_oge_n": d[2],
+            "ge_mean_h_rot_m": d[3],
+            "ge_boost_frac": d[4],
+            "ge_f_ige_z_n": d[5],
+            "ge_f_recirc_x_n": d[6],
+            "ge_f_recirc_y_n": d[7],
+            "ge_tau_recirc_x_nm": d[8],
+            "ge_f_turb_x_n": d[9],
+            "ge_f_turb_y_n": d[10],
+            "ge_f_turb_z_n": d[11],
+            "ge_f_tot_z_n": d[12],
+            "ge_max_omega": d[13],
+        }
+
+
+def compute_ge_metrics(samples: list[dict[str, Any]], ge_mode: str, rtf: float) -> dict[str, Any]:
+    desc = [s for s in samples if s["phase"] == "descent"]
+    sub30 = [s for s in desc if s["h_gt_m"] < 0.30]
+    hi_ref = [s for s in desc if 0.50 <= s["h_gt_m"] <= 0.80]
+    settle = [s for s in samples if s["phase"] == "settle"]
+    pre_cut = desc[-1] if desc else {}
+    sub30_pwms = [s["pwm_mean"] for s in sub30 if s["pwm_mean"] > 0]
+    hi_pwms = [s["pwm_mean"] for s in hi_ref if s["pwm_mean"] > 0]
+    mean_sub30_pwm = sum(sub30_pwms) / len(sub30_pwms) if sub30_pwms else 0.0
+    mean_hi_pwm = sum(hi_pwms) / len(hi_pwms) if hi_pwms else 0.0
+    tail_settle = settle[-5:] if len(settle) >= 5 else settle
+    return {
+        "ge_mode": ge_mode,
+        "rtf": round(rtf, 3),
+        "sample_count_descent": len(desc),
+        "sample_count_settle": len(settle),
+        "sub30cm_mean_vz_m_s": round(sum(s["vz_m_s"] for s in sub30) / len(sub30), 4) if sub30 else 0.0,
+        "sub30cm_min_abs_vz_m_s": round(min(abs(s["vz_m_s"]) for s in sub30), 4) if sub30 else 0.0,
+        "sub30cm_max_vz_m_s": round(max(s["vz_m_s"] for s in sub30), 4) if sub30 else 0.0,
+        "sub30cm_mean_pwm": round(mean_sub30_pwm, 1),
+        "high_alt_ref_pwm": round(mean_hi_pwm, 1),
+        "pwm_drop_sub30cm_us": round(mean_hi_pwm - mean_sub30_pwm, 1) if (mean_hi_pwm > 0 and mean_sub30_pwm > 0) else 0.0,
+        "sub30cm_mean_throttle_pct": round(sum(s["throttle_pct"] for s in sub30) / len(sub30), 1) if sub30 else 0.0,
+        "max_ige_boost_pct": round(max((s["ge_boost_frac"] * 100.0 for s in desc), default=0.0), 2),
+        "max_f_ige_z_n": round(max((s["ge_f_ige_z_n"] for s in desc), default=0.0), 3),
+        "max_abs_f_recirc_y_n": round(max((abs(s["ge_f_recirc_y_n"]) for s in desc), default=0.0), 3),
+        "max_abs_tau_recirc_x_nm": round(max((abs(s["ge_tau_recirc_x_nm"]) for s in desc), default=0.0), 4),
+        "pre_cutoff_h_m": round(pre_cut.get("h_gt_m", 0.0), 4),
+        "pre_cutoff_dx_m": round(pre_cut.get("dx_dock_m", 0.0), 4),
+        "pre_cutoff_dy_m": round(pre_cut.get("dy_dock_m", 0.0), 4),
+        "pre_cutoff_roll_deg": round(pre_cut.get("roll_deg", 0.0), 3),
+        "pre_cutoff_pitch_deg": round(pre_cut.get("pitch_deg", 0.0), 3),
+        "pre_cutoff_pwm_spread": int(pre_cut.get("pwm_spread", 0)),
+        "max_abs_roll_desc_deg": round(max((abs(s["roll_deg"]) for s in sub30), default=0.0), 3),
+        "max_abs_pitch_desc_deg": round(max((abs(s["pitch_deg"]) for s in sub30), default=0.0), 3),
+        "post_cutoff_max_roll_deg": round(max((abs(s["roll_deg"]) for s in settle), default=0.0), 3),
+        "post_cutoff_max_pitch_deg": round(max((abs(s["pitch_deg"]) for s in settle), default=0.0), 3),
+        "post_cutoff_settled_ge_force_n": round(max((abs(s["ge_f_tot_z_n"]) for s in tail_settle), default=0.0), 6),
+        "post_cutoff_settled_max_omega": round(max((abs(s["ge_max_omega"]) for s in tail_settle), default=0.0), 3),
+    }
+
+
 class TelemetryState:
     def __init__(self) -> None:
         self.mode = "UNKNOWN"
@@ -307,6 +423,7 @@ class TelemetryState:
         self.vn = 0.0
         self.ve = 0.0
         self.vd = 0.0
+        self.throttle_pct = 0.0
         self.servos = [0, 0, 0, 0]
         self.sim_time_s = 0.0
         self.ekf_using_gps = False
@@ -330,6 +447,8 @@ class TelemetryState:
             self.vn, self.ve, self.vd = float(msg.vx), float(msg.vy), float(msg.vz)
         elif mt == "SERVO_OUTPUT_RAW":
             self.servos = [int(msg.servo1_raw), int(msg.servo2_raw), int(msg.servo3_raw), int(msg.servo4_raw)]
+        elif mt == "VFR_HUD":
+            self.throttle_pct = float(msg.throttle)
         elif mt == "STATUSTEXT":
             txt = msg.text.strip()
             print(f"  [AP] {txt}")
@@ -457,15 +576,42 @@ def terminate_proc_group(proc: subprocess.Popen | None, name: str) -> None:
         print(f"[WARN] Cleanup error for {name}: {exc}")
 
 
-def run_demo(gui: bool = False, hud: bool = False) -> int:
+def run_demo(
+    gui: bool = False,
+    hud: bool = False,
+    dock: str = "optimal",
+    friction: str | None = None,
+    ge_mode: str = "default",
+    report_out: Path | None = None,
+) -> int:
+    global MAIN_FLOOR_Z
+    if friction is None:
+        friction = "pla" if dock == "baseline" else "ptfe"
+    if dock == "baseline":
+        friction = "pla"
+        MAIN_FLOOR_Z = 0.00755
+    else:
+        MAIN_FLOOR_Z = 0.012
+
     CAPTURES_DIR.mkdir(parents=True, exist_ok=True)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_report_path = report_out if report_out is not None else REPORT_JSON
+    out_report_path.parent.mkdir(parents=True, exist_ok=True)
     if SITL_TMP_DIR.exists():
         shutil.rmtree(SITL_TMP_DIR, ignore_errors=True)
     SITL_TMP_DIR.mkdir(parents=True, exist_ok=True)
 
+    active_world = WORLD_SDF
     env = make_gz_env()
-    gz_cmd = ["gz", "sim", "-r", str(WORLD_SDF)] if gui else ["gz", "sim", "-s", "-r", "--headless-rendering", str(WORLD_SDF)]
+    if ge_mode != "default":
+        env["XB_GROUND_EFFECT"] = ge_mode
+    if dock == "baseline" or friction == "pla":
+        active_world = build_temp_world(dock, friction, SITL_TMP_DIR)
+        tmp_models = SITL_TMP_DIR / "models"
+        if tmp_models.exists():
+            env["GZ_SIM_RESOURCE_PATH"] = f"{tmp_models}:{env['GZ_SIM_RESOURCE_PATH']}"
+
+    gz_cmd = ["gz", "sim", "-r", str(active_world)] if gui else ["gz", "sim", "-s", "-r", "--headless-rendering", str(active_world)]
     sitl_cmd = [
         str(ARDUCOPTER_BIN), "-w", "--model", "JSON", "--speedup", "1", "--slave", "0",
         "--defaults", PARAM_DEFAULTS, "--sim-address=127.0.0.1", "-I0",
@@ -495,9 +641,12 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
     cutoff_info: dict[str, Any] = {"triggered": False}
     report: dict[str, Any] = {
         "pass": False,
-        "demo": "output2_optimal_ptfe_dock_and_flight_envelope",
+        "demo": f"output2_{dock}_{friction}_dock_and_flight_envelope",
+        "dock": dock,
+        "friction": friction,
+        "ge_mode": ge_mode,
         "gui_mode": gui,
-        "world": str(WORLD_SDF),
+        "world": str(active_world),
         "optimal_params": {
             "LAND_SPEED": 25, "LAND_SPEED_HIGH": 50, "LAND_ALT_LOW": 100,
             "LAND_REPOSITION": 0, "ATC_ANGLE_MAX": 20, "WPNAV_SPEED_DN": 35,
@@ -536,6 +685,7 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
     try:
         cam = CameraReceiver(CAMERA_TOPIC)
         gt_sub = GroundTruthPoseReceiver(POSE_TOPIC)
+        ge_sub = GroundEffectReceiver(GE_TOPIC)
 
         print(f"[INFO] Starting Gazebo Harmonic ({'GUI' if gui else 'headless'}) for OUTPUT 2 demo...")
         gz_proc = subprocess.Popen(gz_cmd, env=env, stdout=gz_log_f, stderr=subprocess.STDOUT, start_new_session=True)
@@ -551,6 +701,7 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
             (mavutil.mavlink.MAVLINK_MSG_ID_LOCAL_POSITION_NED, 50000),
             (mavutil.mavlink.MAVLINK_MSG_ID_GLOBAL_POSITION_INT, 100000),
             (mavutil.mavlink.MAVLINK_MSG_ID_SERVO_OUTPUT_RAW, 50000),
+            (mavutil.mavlink.MAVLINK_MSG_ID_VFR_HUD, 50000),
             (mavutil.mavlink.MAVLINK_MSG_ID_EKF_STATUS_REPORT, 200000),
             (mavutil.mavlink.MAVLINK_MSG_ID_SYS_STATUS, 200000),
         ):
@@ -565,12 +716,16 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
         print("[INFO] 2K camera active. Waiting for EKF3 GPS...")
 
         deadline = time.time() + 90.0
+        rtf_t0_sim = 0.0
+        rtf_t0_wall = 0.0
         while time.time() < deadline and not stop:
             if gz_proc.poll() is not None:
                 raise RuntimeError(f"Gazebo exited ({gz_proc.returncode})")
             drain_mav(mav, state)
             if state.prearm_healthy and state.gps_fix >= 3 and (state.ekf_flags & 0x1F) == 0x1F and state.ekf_using_gps and state.sim_time_s > 5.0:
-                print(f"[PHASE 0] Ready at sim_t={state.sim_time_s:.1f}s")
+                rtf_t0_sim = state.sim_time_s
+                rtf_t0_wall = time.time()
+                print(f"[PHASE 0] Ready at sim_t={state.sim_time_s:.1f}s (ge_mode={ge_mode})")
                 break
             time.sleep(0.05)
         else:
@@ -604,11 +759,13 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
         else:
             raise TimeoutError(f"Takeoff failed (alt={state.rel_alt_m:.2f} m)")
 
-        # PHASE 2: Fly to (x=3.00, y=+0.040, z=1.20) — intentional +40 mm offset over left PTFE wing
-        target_e = DOCK_WORLD_XYZ[0]
-        target_n = DOCK_WORLD_XYZ[1] + OFFSET_Y_TARGET_M
-        print(f"[PHASE 2] Positioning at intentional offset x={target_e:.2f}m, y={target_n:+.3f}m (+40mm wing offset), z=1.20m...")
-        t_dead = time.time() + 35.0
+        # PHASE 2: Fly to oblique dock with +40 mm lateral offset in rotated dock frame
+        off_e = -math.sin(DOCK_YAW_ENU_RAD) * OFFSET_Y_TARGET_M
+        off_n = math.cos(DOCK_YAW_ENU_RAD) * OFFSET_Y_TARGET_M
+        target_e = float(DOCK_WORLD_XYZ[0]) + off_e
+        target_n = float(DOCK_WORLD_XYZ[1]) + off_n
+        print(f"[PHASE 2] Positioning at oblique dock offset x={target_e:.3f}m, y={target_n:+.3f}m (dock dy=+40mm, yaw=60deg NED), z=1.20m...")
+        t_dead = time.time() + 40.0
         settled_since: float | None = None
         last_cmd = 0.0
         last_hud = 0.0
@@ -616,7 +773,7 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
             drain_mav(mav, state)
             gt = gt_sub.get()
             if time.time() - last_cmd >= 0.08:
-                send_pos_ned(mav, target_n, target_e, -1.20, math.pi / 2.0)
+                send_pos_ned(mav, target_n, target_e, -1.20, DOCK_YAW_NED_RAD)
                 last_cmd = time.time()
             if time.time() - last_hud >= 0.08:
                 update_hud("2_POSITION_OFFSET_40MM", gt, state)
@@ -626,30 +783,61 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
                 if settled_since is None:
                     settled_since = time.time()
                 elif time.time() - settled_since > 1.0:
-                    print(f"[PHASE 2] Stabilized at GT=({gt['x']:.3f}, {gt['y']:+.4f}, {gt['z']:.3f})m")
+                    print(f"[PHASE 2] Stabilized at GT=({gt['x']:.3f}, {gt['y']:+.4f}, {gt['z']:.3f})m yaw={gt['yaw']:+.1f}deg")
                     break
             else:
                 settled_since = None
             time.sleep(0.02)
 
-        # PHASE 3: Vertical descent at optimal v_z = -0.25 m/s holding dy = +40 mm
+        # PHASE 3: Vertical descent at optimal v_z = -0.25 m/s holding dy_dock = +40 mm
         send_param(mav, "DISARM_DELAY", 2.0)
-        print("[PHASE 3] Descending at optimal v_z = -0.25 m/s holding Delta_y = +40 mm over PTFE wing...")
+        print(f"[PHASE 3] Descending at v_z = -0.25 m/s on {dock}/{friction} holding dock dy = +40 mm...")
         t_dead = time.time() + 35.0
         cap1_done = False
         last_cmd = 0.0
         last_hud = 0.0
         last_log = 0.0
+        ge_samples: list[dict[str, Any]] = []
+        last_ge_sample = 0.0
+
+        def _append_ge_sample(phase_label: str) -> None:
+            gt_s = gt_sub.get()
+            dx_s, dy_s, dyaw_s = world_to_dock_frame(gt_s)
+            ge_s = ge_sub.get()
+            valid_sv = [v for v in state.servos if v > 0]
+            pwm_mean = sum(valid_sv) / len(valid_sv) if valid_sv else 0.0
+            pwm_spread = (max(valid_sv) - min(valid_sv)) if valid_sv else 0
+            rec = {
+                "t_sim": round(state.sim_time_s, 3),
+                "phase": phase_label,
+                "h_gt_m": round(gt_s["z"] - MAIN_FLOOR_Z, 4),
+                "dx_dock_m": round(dx_s, 4),
+                "dy_dock_m": round(dy_s, 4),
+                "dyaw_dock_deg": round(dyaw_s, 2),
+                "vz_m_s": round(-state.vd, 4),
+                "roll_deg": round(gt_s["roll"], 3),
+                "pitch_deg": round(gt_s["pitch"], 3),
+                "pwm_mean": round(pwm_mean, 1),
+                "pwm_spread": int(pwm_spread),
+                "throttle_pct": round(state.throttle_pct, 1),
+            }
+            rec.update({k: round(v, 5) for k, v in ge_s.items()})
+            ge_samples.append(rec)
+
         while time.time() < t_dead and not stop:
             drain_mav(mav, state)
             gt = gt_sub.get()
+            dx_d, dy_d, _ = world_to_dock_frame(gt)
             h_floor = gt["z"] - MAIN_FLOOR_Z
+            if h_floor <= 0.80 and time.time() - last_ge_sample >= 0.05:
+                _append_ge_sample("descent")
+                last_ge_sample = time.time()
 
             if time.time() - last_cmd >= 0.05:
                 last_cmd = time.time()
                 ve = max(-0.25, min(0.25, 1.4 * (target_e - gt["x"])))
                 vn = max(-0.25, min(0.25, 1.4 * (target_n - gt["y"])))
-                send_vel_ned(mav, vn, ve, 0.25, math.pi / 2.0)
+                send_vel_ned(mav, vn, ve, 0.25, DOCK_YAW_NED_RAD)
 
             if time.time() - last_hud >= 0.06:
                 dash = update_hud("3_OPTIMAL_DESCENT_VZ_-0.25", gt, state)
@@ -659,10 +847,10 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
                     cv2.imwrite(str(out_p), dash)
                     report["captures"]["offset_descent"] = str(out_p)
                     cap1_done = True
-                    print(f"  [CAPTURE] output2_stage1_offset_descent.png | h={h_floor:.3f}m dy={gt['y']*1000:+.1f}mm")
+                    print(f"  [CAPTURE] output2_stage1_offset_descent.png | h={h_floor:.3f}m dy_dock={dy_d*1000:+.1f}mm")
 
             if time.time() - last_log > 0.6:
-                print(f"  [DESC] z={gt['z']:.3f}m (h={h_floor*1000:.0f}mm) dy={(gt['y']-DOCK_WORLD_XYZ[1])*1000:+.1f}mm vz={-state.vd:+.2f}m/s pwm={state.servos}")
+                print(f"  [DESC] z={gt['z']:.3f}m (h={h_floor*1000:.0f}mm) dy_dock={dy_d*1000:+.1f}mm vz={-state.vd:+.2f}m/s pwm={state.servos}")
                 last_log = time.time()
 
             if h_floor <= CUTOFF_H_ABOVE_FLOOR_M:
@@ -670,10 +858,10 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
                 cutoff_info.update({
                     "triggered": True,
                     "cutoff_h_m": h_floor,
-                    "cutoff_delta_y_m": gt["y"] - DOCK_WORLD_XYZ[1],
+                    "cutoff_delta_y_m": dy_d,
                     "pre_pwm_spread": pre_spread,
                 })
-                print(f"[PHASE 4] CUTOFF! h_floor={h_floor*1000:.1f}mm dy={cutoff_info['cutoff_delta_y_m']*1000:+.1f}mm pre_spread={pre_spread}us -> FORCE DISARM ({FORCE_DISARM_MAGIC})")
+                print(f"[PHASE 4] CUTOFF! h_floor={h_floor*1000:.1f}mm dy_dock={dy_d*1000:+.1f}mm pre_spread={pre_spread}us -> FORCE DISARM ({FORCE_DISARM_MAGIC})")
                 break
             time.sleep(0.01)
 
@@ -692,12 +880,22 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
         # PHASE 5: Passive self-centering settle on 42 deg PTFE wing (2.5 s)
         print("[PHASE 5] Settling 2.5 s on 42 deg PTFE wing (passive self-centering)...")
         t_settle = time.time() + 2.5
+        last_ge_settle = 0.0
         while time.time() < t_settle and not stop:
             drain_mav(mav, state)
+            if time.time() - last_ge_settle >= 0.05:
+                _append_ge_sample("settle")
+                last_ge_settle = time.time()
             if time.time() - last_hud >= 0.08:
                 update_hud("5_PASSIVE_SELF_CENTERED", gt_sub.get(), state)
                 last_hud = time.time()
-            time.sleep(0.03)
+            time.sleep(0.02)
+
+        wall_elapsed = max(0.1, time.time() - rtf_t0_wall)
+        sim_elapsed = max(0.0, state.sim_time_s - rtf_t0_sim)
+        rtf = sim_elapsed / wall_elapsed
+        report["ground_effect_metrics"] = compute_ge_metrics(ge_samples, ge_mode, rtf)
+        report["ge_descent_samples"] = ge_samples
 
         gt_f = gt_sub.get()
         dash_final = update_hud("5_PASSIVE_SELF_CENTERED", gt_f, state)
@@ -706,8 +904,7 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
         report["captures"]["settled_dock"] = str(out_p2)
 
         post_spread = (max(state.servos) - min(state.servos)) if state.servos else 0
-        err_x = gt_f["x"] - DOCK_WORLD_XYZ[0]
-        err_y = gt_f["y"] - DOCK_WORLD_XYZ[1]
+        err_x, err_y, err_yaw_deg = world_to_dock_frame(gt_f)
         err_z = gt_f["z"] - MAIN_FLOOR_Z
         shift_m = cutoff_info["cutoff_delta_y_m"] - err_y
 
@@ -722,6 +919,7 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
         report["final_error_vs_dock_center"] = {
             "err_x_m": round(err_x, 4),
             "err_y_m": round(err_y, 4),
+            "err_yaw_deg": round(err_yaw_deg, 3),
             "err_z_above_main_floor_m": round(err_z, 4),
         }
 
@@ -739,7 +937,7 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
         report["pass"] = bool(passed)
 
         print("\n=== OUTPUT 2 (Optimal PTFE Dock & Flight Envelope) DEMO SUMMARY ===")
-        print(json.dumps(report, indent=2))
+        print(json.dumps({k: v for k, v in report.items() if k != "ge_descent_samples"}, indent=2))
 
         if gui and not stop:
             print("\n[INFO] OUTPUT 2 demo complete! Close Gazebo window or press Ctrl+C to exit.")
@@ -760,8 +958,8 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
                 cv2.destroyAllWindows()
             except Exception:
                 pass
-        REPORT_JSON.write_text(json.dumps(report, indent=2), encoding="utf-8")
-        print(f"[INFO] Saved report: {REPORT_JSON}")
+        out_report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(f"[INFO] Saved report: {out_report_path}")
         if mav is not None:
             try:
                 mav.close()
@@ -774,14 +972,18 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="OUTPUT 2 Live Demo: Optimal PTFE Dock, Flight Envelope & Cutoff.")
+    parser = argparse.ArgumentParser(description="OUTPUT 2 Live Demo: Dock Funnel, Flight Envelope & Cutoff.")
     parser.add_argument("--gui", action="store_true", help="Launch Gazebo Harmonic GUI.")
     parser.add_argument("--hud", action="store_true", help="Open live OpenCV Dashboard HUD.")
     parser.add_argument("--headless", action="store_true", help="Run headless without GUI/HUD.")
+    parser.add_argument("--dock", choices=("optimal", "baseline"), default="optimal", help="Dock geometry to test.")
+    parser.add_argument("--friction", choices=("pla", "ptfe"), default=None, help="Wing friction override (baseline is always pla).")
+    parser.add_argument("--ge-mode", choices=("default", "off", "nominal", "strong"), default="default", help="Ground effect preset override (XB_GROUND_EFFECT).")
+    parser.add_argument("--report-out", type=Path, default=None, help="Optional custom JSON report output path.")
     args = parser.parse_args()
     gui = False if args.headless else args.gui
     hud = False if args.headless else args.hud
-    return run_demo(gui=gui, hud=hud)
+    return run_demo(gui=gui, hud=hud, dock=args.dock, friction=args.friction, ge_mode=args.ge_mode, report_out=args.report_out)
 
 
 if __name__ == "__main__":

@@ -56,7 +56,7 @@
         <scene>scene</scene>
         <ambient_light>0.45 0.45 0.48</ambient_light>
         <background_color>0.75 0.84 0.94</background_color>
-        <camera_pose>-1.10 -2.60 1.65 0 0.406 0.805</camera_pose>
+        <camera_pose>-1.20 -2.50 2.00 0 0.440 0.852</camera_pose>
       </plugin>
 
       <plugin filename="EntityContextMenuPlugin" name="Entity context menu">
@@ -344,11 +344,11 @@
       <pose>0 0 0.002 0 0 0</pose>
     </include>
 
-    <!-- Unified Optimal Landing Dock (7-tag MIP_36h12 + 86 mm / 42 deg PTFE funnel) at (3.0, 0, 0) -->
-    <!-- Clear open ground between H pad edge (+0.50 m) and dock outer flare (+2.745 m) -->
+    <!-- Unified Optimal Landing Dock (7-tag MIP_36h12 + 86 mm / 42 deg PTFE funnel) -->
+    <!-- Non-ideal oblique placement: (3.20, 1.40, 0) m, yaw = +30.0 deg CCW (0.5235988 rad) -->
     <include>
       <uri>model://landing_dock_optimal</uri>
-      <pose>3.0 0.0 0.0 0 0 0</pose>
+      <pose>3.20 1.40 0.0 0 0 0.5235988</pose>
     </include>
   </world>
 </sdf>

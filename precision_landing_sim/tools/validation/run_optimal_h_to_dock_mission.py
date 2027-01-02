@@ -46,11 +46,13 @@ from pymavlink import mavutil
 import gz.transport13 as gzt
 from gz.msgs10.image_pb2 import Image
 from gz.msgs10.pose_v_pb2 import Pose_V
+from gz.msgs10.float_v_pb2 import Float_V
 
 
 SIM_ROOT = Path("/home/nxd/precision_landing_project_docs/precision_landing_sim")
 WORLD_SDF = SIM_ROOT / "worlds/precision_landing.sdf"
 MODELS_DIR = SIM_ROOT / "models"
+LOCAL_PLUGIN_DIR = SIM_ROOT / "plugins/build"
 PLUGIN_DIR = Path("/home/nxd/ardupilot_gazebo/build")
 ARDUCOPTER_BIN = Path("/home/nxd/ardupilot/build/sitl/bin/arducopter")
 PARAM_DEFAULTS = (
@@ -64,10 +66,13 @@ REPORT_JSON = OUT_DIR / "optimal_mission_report.json"
 
 CAMERA_TOPIC = "/xb_drone/camera/image"
 POSE_TOPIC = "/world/precision_landing/dynamic_pose/info"
+GE_TOPIC = "/xb_drone/ground_effect/state"
 WORLD_NAME = "precision_landing"
 
-# Ground-truth dock world position (FLU/ENU, m)
-DOCK_WORLD_XYZ = np.array([3.0, 0.0, 0.0], dtype=np.float64)
+# Ground-truth oblique dock world pose (FLU/ENU, m; yaw = +30 deg CCW -> NED yaw = +60 deg)
+DOCK_WORLD_XYZ = np.array([3.20, 1.40, 0.0], dtype=np.float64)
+DOCK_YAW_ENU_RAD = math.radians(30.0)
+DOCK_YAW_NED_RAD = math.pi / 2.0 - DOCK_YAW_ENU_RAD
 MAIN_FLOOR_Z = 0.012
 FORCE_DISARM_MAGIC = 21196
 MAV_SYS_STATUS_PREARM_CHECK = 0x10000000
@@ -121,7 +126,7 @@ def make_gz_env() -> dict[str, str]:
         else:
             env.pop("QT_PLUGIN_PATH", None)
     env["GZ_SIM_RESOURCE_PATH"] = f"{MODELS_DIR}:{env.get('GZ_SIM_RESOURCE_PATH', '')}"
-    env["GZ_SIM_SYSTEM_PLUGIN_PATH"] = f"{PLUGIN_DIR}:{env.get('GZ_SIM_SYSTEM_PLUGIN_PATH', '')}"
+    env["GZ_SIM_SYSTEM_PLUGIN_PATH"] = f"{LOCAL_PLUGIN_DIR}:{PLUGIN_DIR}:{env.get('GZ_SIM_SYSTEM_PLUGIN_PATH', '')}"
     return env
 
 
@@ -162,6 +167,22 @@ def quat_to_rpy_deg(qw: float, qx: float, qy: float, qz: float) -> tuple[float, 
     return math.degrees(roll), math.degrees(pitch), math.degrees(yaw)
 
 
+def world_to_dock_err(gt: dict[str, float]) -> tuple[float, float, float]:
+    """Return (dx_dock_m, dy_dock_m, dyaw_dock_deg) in dock_base FLU frame."""
+    dx_w = gt["x"] - DOCK_WORLD_XYZ[0]
+    dy_w = gt["y"] - DOCK_WORLD_XYZ[1]
+    c = math.cos(DOCK_YAW_ENU_RAD)
+    s = math.sin(DOCK_YAW_ENU_RAD)
+    dx_d = c * dx_w + s * dy_w
+    dy_d = -s * dx_w + c * dy_w
+    dyaw = (gt["yaw"] - math.degrees(DOCK_YAW_ENU_RAD) + 180.0) % 360.0 - 180.0
+    return dx_d, dy_d, dyaw
+
+
+def wrap_rad(a: float) -> float:
+    return (a + math.pi) % (2.0 * math.pi) - math.pi
+
+
 @dataclass
 class VisionEstimate:
     frame_idx: int
@@ -172,6 +193,8 @@ class VisionEstimate:
     err_e_m: float          # Target velocity direction: dock_center - drone (ENU East / +X)
     err_n_m: float          # Target velocity direction: dock_center - drone (ENU North / +Y)
     h_above_floor_m: float  # Drone base_link Z above main floor (Z=0.012 m)
+    psi_rel_rad: float      # Drone yaw relative to dock in FLU (CCW+)
+    target_yaw_ned_rad: float
     reproj_err_px: float
     annotated_bgr: np.ndarray | None = None
 
@@ -188,7 +211,7 @@ class ArucoPoseEstimator:
         self.params.cornerRefinementMaxIterations = 30
         self.detector = cv2.aruco.ArucoDetector(self.aruco_dict, self.params)
 
-    def estimate(self, rgb: np.ndarray, frame_idx: int, draw: bool = False) -> VisionEstimate | None:
+    def estimate(self, rgb: np.ndarray, frame_idx: int, draw: bool = False, drone_yaw_ned_rad: float = math.pi / 2.0) -> VisionEstimate | None:
         gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
         corners, ids, _ = self.detector.detectMarkers(gray)
         if ids is None or len(ids) == 0:
@@ -207,6 +230,8 @@ class ArucoPoseEstimator:
                 err_e_m=0.0,
                 err_n_m=0.0,
                 h_above_floor_m=99.0,
+                psi_rel_rad=0.0,
+                target_yaw_ned_rad=drone_yaw_ned_rad,
                 reproj_err_px=999.0,
                 annotated_bgr=None,
             )
@@ -250,14 +275,21 @@ class ArucoPoseEstimator:
         proj, _ = cv2.projectPoints(obj_pts, rvec, tvec, K_MAT, DIST_COEFFS)
         reproj_err = float(np.mean(np.linalg.norm(proj.reshape(-1, 2) - img_pts, axis=1)))
 
-        # Exact roll/pitch-invariant pose in dock_base FLU (= world ENU since dock yaw=0)
+        # Exact roll/pitch-invariant pose in dock_base FLU, rotated into World ENU using pure-vision yaw
         R_dock_to_body = R_BODY_TO_CAM.T @ R_cd
+        R_body_to_dock = R_dock_to_body.T
         p_dock_in_body = P_CAM_IN_BODY + (R_BODY_TO_CAM.T @ tvec.reshape(3))
-        p_body_in_dock = -(R_dock_to_body.T @ p_dock_in_body)
+        p_body_in_dock = -(R_body_to_dock @ p_dock_in_body)
 
-        # Error vector pointing FROM drone TO dock center (0, 0) in World ENU (+X=E, +Y=N)
-        err_e_m = float(-p_body_in_dock[0])
-        err_n_m = float(-p_body_in_dock[1])
+        psi_rel = math.atan2(R_body_to_dock[1, 0], R_body_to_dock[0, 0])
+        yaw_dock_enu = wrap_rad((math.pi / 2.0 - drone_yaw_ned_rad) - psi_rel)
+        target_yaw_ned = wrap_rad(drone_yaw_ned_rad + psi_rel)
+
+        ex_d = float(-p_body_in_dock[0])
+        ey_d = float(-p_body_in_dock[1])
+        cd, sd = math.cos(yaw_dock_enu), math.sin(yaw_dock_enu)
+        err_e_m = cd * ex_d - sd * ey_d
+        err_n_m = sd * ex_d + cd * ey_d
         h_above_floor_m = float(p_body_in_dock[2] - MAIN_FLOOR_Z)
 
         # Reject gross PnP flips
@@ -289,6 +321,8 @@ class ArucoPoseEstimator:
             err_e_m=err_e_m,
             err_n_m=err_n_m,
             h_above_floor_m=h_above_floor_m,
+            psi_rel_rad=psi_rel,
+            target_yaw_ned_rad=target_yaw_ned,
             reproj_err_px=reproj_err,
             annotated_bgr=annotated,
         )
@@ -390,6 +424,83 @@ class GroundTruthPoseReceiver:
             return dict(self._pose)
 
 
+class GroundEffectReceiver:
+    """Subscribes to 50 Hz telemetry from libRotorGroundEffectPlugin.so (logging only)."""
+
+    def __init__(self, topic: str) -> None:
+        self._lock = threading.Lock()
+        self._data: list[float] = [0.0] * 14
+        self._node = gzt.Node()
+        self._ok = bool(self._node.subscribe(Float_V, topic, self._on_msg))
+
+    def _on_msg(self, msg: Float_V) -> None:
+        if len(msg.data) >= 14:
+            with self._lock:
+                self._data = [float(v) for v in msg.data[:14]]
+
+    def get(self) -> dict[str, float]:
+        with self._lock:
+            d = self._data
+        return {
+            "ge_sim_t": d[0],
+            "ge_enabled": d[1],
+            "ge_t_oge_n": d[2],
+            "ge_mean_h_rot_m": d[3],
+            "ge_boost_frac": d[4],
+            "ge_f_ige_z_n": d[5],
+            "ge_f_recirc_x_n": d[6],
+            "ge_f_recirc_y_n": d[7],
+            "ge_tau_recirc_x_nm": d[8],
+            "ge_f_turb_x_n": d[9],
+            "ge_f_turb_y_n": d[10],
+            "ge_f_turb_z_n": d[11],
+            "ge_f_tot_z_n": d[12],
+            "ge_max_omega": d[13],
+        }
+
+
+def compute_ge_metrics(samples: list[dict[str, Any]], ge_mode: str, rtf: float) -> dict[str, Any]:
+    desc = [s for s in samples if s["phase"] == "descent"]
+    sub30 = [s for s in desc if s["h_gt_m"] < 0.30]
+    hi_ref = [s for s in desc if 0.50 <= s["h_gt_m"] <= 0.80]
+    settle = [s for s in samples if s["phase"] == "settle"]
+    pre_cut = desc[-1] if desc else {}
+    sub30_pwms = [s["pwm_mean"] for s in sub30 if s["pwm_mean"] > 0]
+    hi_pwms = [s["pwm_mean"] for s in hi_ref if s["pwm_mean"] > 0]
+    mean_sub30_pwm = sum(sub30_pwms) / len(sub30_pwms) if sub30_pwms else 0.0
+    mean_hi_pwm = sum(hi_pwms) / len(hi_pwms) if hi_pwms else 0.0
+    tail_settle = settle[-5:] if len(settle) >= 5 else settle
+    return {
+        "ge_mode": ge_mode,
+        "rtf": round(rtf, 3),
+        "sample_count_descent": len(desc),
+        "sample_count_settle": len(settle),
+        "sub30cm_mean_vz_m_s": round(sum(s["vz_m_s"] for s in sub30) / len(sub30), 4) if sub30 else 0.0,
+        "sub30cm_min_abs_vz_m_s": round(min(abs(s["vz_m_s"]) for s in sub30), 4) if sub30 else 0.0,
+        "sub30cm_max_vz_m_s": round(max(s["vz_m_s"] for s in sub30), 4) if sub30 else 0.0,
+        "sub30cm_mean_pwm": round(mean_sub30_pwm, 1),
+        "high_alt_ref_pwm": round(mean_hi_pwm, 1),
+        "pwm_drop_sub30cm_us": round(mean_hi_pwm - mean_sub30_pwm, 1) if (mean_hi_pwm > 0 and mean_sub30_pwm > 0) else 0.0,
+        "sub30cm_mean_throttle_pct": round(sum(s["throttle_pct"] for s in sub30) / len(sub30), 1) if sub30 else 0.0,
+        "max_ige_boost_pct": round(max((s["ge_boost_frac"] * 100.0 for s in desc), default=0.0), 2),
+        "max_f_ige_z_n": round(max((s["ge_f_ige_z_n"] for s in desc), default=0.0), 3),
+        "max_abs_f_recirc_y_n": round(max((abs(s["ge_f_recirc_y_n"]) for s in desc), default=0.0), 3),
+        "max_abs_tau_recirc_x_nm": round(max((abs(s["ge_tau_recirc_x_nm"]) for s in desc), default=0.0), 4),
+        "pre_cutoff_h_m": round(pre_cut.get("h_gt_m", 0.0), 4),
+        "pre_cutoff_dx_m": round(pre_cut.get("dx_dock_m", 0.0), 4),
+        "pre_cutoff_dy_m": round(pre_cut.get("dy_dock_m", 0.0), 4),
+        "pre_cutoff_roll_deg": round(pre_cut.get("roll_deg", 0.0), 3),
+        "pre_cutoff_pitch_deg": round(pre_cut.get("pitch_deg", 0.0), 3),
+        "pre_cutoff_pwm_spread": int(pre_cut.get("pwm_spread", 0)),
+        "max_abs_roll_desc_deg": round(max((abs(s["roll_deg"]) for s in sub30), default=0.0), 3),
+        "max_abs_pitch_desc_deg": round(max((abs(s["pitch_deg"]) for s in sub30), default=0.0), 3),
+        "post_cutoff_max_roll_deg": round(max((abs(s["roll_deg"]) for s in settle), default=0.0), 3),
+        "post_cutoff_max_pitch_deg": round(max((abs(s["pitch_deg"]) for s in settle), default=0.0), 3),
+        "post_cutoff_settled_ge_force_n": round(max((abs(s["ge_f_tot_z_n"]) for s in tail_settle), default=0.0), 6),
+        "post_cutoff_settled_max_omega": round(max((abs(s["ge_max_omega"]) for s in tail_settle), default=0.0), 3),
+    }
+
+
 class TelemetryState:
     def __init__(self) -> None:
         self.mode = "UNKNOWN"
@@ -401,6 +512,10 @@ class TelemetryState:
         self.pos_n = 0.0
         self.pos_e = 0.0
         self.pos_d = 0.0
+        self.vn = 0.0
+        self.ve = 0.0
+        self.vd = 0.0
+        self.throttle_pct = 0.0
         self.roll_deg = 0.0
         self.pitch_deg = 0.0
         self.yaw_rad = 0.0
@@ -427,6 +542,11 @@ class TelemetryState:
             self.pos_n = float(msg.x)
             self.pos_e = float(msg.y)
             self.pos_d = float(msg.z)
+            self.vn = float(msg.vx)
+            self.ve = float(msg.vy)
+            self.vd = float(msg.vz)
+        elif mt == "VFR_HUD":
+            self.throttle_pct = float(msg.throttle)
         elif mt == "ATTITUDE":
             self.roll_deg = math.degrees(float(msg.roll))
             self.pitch_deg = math.degrees(float(msg.pitch))
@@ -627,15 +747,27 @@ def capture_external_camera(
         return False
 
 
-def run_mission(gui: bool = False, hud: bool = False, capture_overview: bool = False) -> int:
+def run_mission(
+    gui: bool = False,
+    hud: bool = False,
+    capture_overview: bool = False,
+    ge_mode: str = "default",
+    report_out: Path | None = None,
+    h_cut_m: float = 0.045,
+    vz_term_mps: float = 0.25,
+) -> int:
     CAPTURES_DIR.mkdir(parents=True, exist_ok=True)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_report_path = report_out if report_out is not None else REPORT_JSON
+    out_report_path.parent.mkdir(parents=True, exist_ok=True)
 
     if SITL_TMP_DIR.exists():
         shutil.rmtree(SITL_TMP_DIR, ignore_errors=True)
     SITL_TMP_DIR.mkdir(parents=True, exist_ok=True)
 
     env = make_gz_env()
+    if ge_mode != "default":
+        env["XB_GROUND_EFFECT"] = ge_mode
 
     gz_cmd = ["gz", "sim", "-r", str(WORLD_SDF)] if gui else ["gz", "sim", "-s", "-r", "--headless-rendering", str(WORLD_SDF)]
     sitl_cmd = [
@@ -668,6 +800,7 @@ def run_mission(gui: bool = False, hud: bool = False, capture_overview: bool = F
     report: dict[str, Any] = {
         "mission_pass": False,
         "gui_mode": gui,
+        "ge_mode": ge_mode,
         "world": str(WORLD_SDF),
         "optimal_params": {
             "LAND_SPEED": 25,
@@ -677,9 +810,9 @@ def run_mission(gui: bool = False, hud: bool = False, capture_overview: bool = F
             "ATC_ANGLE_MAX": 20,
             "WPNAV_SPEED_DN": 35,
             "DISARM_DELAY": 2,
-            "h_cut_m": 0.04,
+            "h_cut_m": round(h_cut_m, 4),
             "terminal_v_xy_max_mps": 0.25,
-            "terminal_v_z_mps": 0.25,
+            "terminal_v_z_mps": round(vz_term_mps, 3),
         },
         "hover_alt_m": 0.0,
         "transit_approach_gt_xyz": [],
@@ -711,6 +844,7 @@ def run_mission(gui: bool = False, hud: bool = False, capture_overview: bool = F
     try:
         cam = CameraReceiver(CAMERA_TOPIC)
         gt_sub = GroundTruthPoseReceiver(POSE_TOPIC)
+        ge_sub = GroundEffectReceiver(GE_TOPIC)
         est_engine = ArucoPoseEstimator()
 
         print(f"[INFO] Starting Gazebo Harmonic ({'GUI' if gui else 'headless'})...")
@@ -726,7 +860,8 @@ def run_mission(gui: bool = False, hud: bool = False, capture_overview: bool = F
             (mavutil.mavlink.MAVLINK_MSG_ID_ATTITUDE, 50000),
             (mavutil.mavlink.MAVLINK_MSG_ID_LOCAL_POSITION_NED, 50000),
             (mavutil.mavlink.MAVLINK_MSG_ID_GLOBAL_POSITION_INT, 100000),
-            (mavutil.mavlink.MAVLINK_MSG_ID_SERVO_OUTPUT_RAW, 100000),
+            (mavutil.mavlink.MAVLINK_MSG_ID_SERVO_OUTPUT_RAW, 50000),
+            (mavutil.mavlink.MAVLINK_MSG_ID_VFR_HUD, 50000),
             (mavutil.mavlink.MAVLINK_MSG_ID_EKF_STATUS_REPORT, 200000),
             (mavutil.mavlink.MAVLINK_MSG_ID_SYS_STATUS, 200000),
         ):
@@ -742,10 +877,10 @@ def run_mission(gui: bool = False, hud: bool = False, capture_overview: bool = F
         print("[INFO] 2K camera stream active.")
 
         if capture_overview:
-            # Frame both H-pad + xb_drone (0,0) and landing_dock_optimal (3.0,0)
+            # Frame both H-pad + xb_drone (0,0) and oblique landing_dock_optimal (3.20, 1.40, +30 deg)
             ok_ov = capture_external_camera(
                 "tmp_overview_cam",
-                (-1.10, -2.60, 1.65, 0.0, 0.406, 0.805),
+                (-1.20, -2.50, 2.00, 0.0, 0.440, 0.852),
                 SIM_ROOT / "tests/world_overview.png",
                 width=1280, height=720, hfov=1.08,
             )
@@ -757,6 +892,8 @@ def run_mission(gui: bool = False, hud: bool = False, capture_overview: bool = F
         print("[PHASE 0] Waiting for EKF/GPS pre-arm readiness...")
         deadline = time.time() + 90.0
         last_print = 0.0
+        rtf_t0_sim = 0.0
+        rtf_t0_wall = 0.0
         while time.time() < deadline and not stop:
             if gz_proc.poll() is not None:
                 raise RuntimeError(f"Gazebo exited ({gz_proc.returncode})")
@@ -765,7 +902,9 @@ def run_mission(gui: bool = False, hud: bool = False, capture_overview: bool = F
             drain_mav(mav, state)
             ekf_ok = (state.ekf_flags & 0x1F) == 0x1F
             if state.prearm_healthy and state.gps_fix >= 3 and ekf_ok and state.ekf_using_gps and state.sim_time_s > 5.0:
-                print(f"[PHASE 0] Ready at sim_t={state.sim_time_s:.1f}s (gps={state.gps_fix}, ekf=0x{state.ekf_flags:02x}, ekf_gps=OK)")
+                rtf_t0_sim = state.sim_time_s
+                rtf_t0_wall = time.time()
+                print(f"[PHASE 0] Ready at sim_t={state.sim_time_s:.1f}s (gps={state.gps_fix}, ekf=0x{state.ekf_flags:02x}, ekf_gps=OK, ge_mode={ge_mode})")
                 break
             if time.time() - last_print > 5.0:
                 print(
@@ -841,10 +980,12 @@ def run_mission(gui: bool = False, hud: bool = False, capture_overview: bool = F
         report["captures"]["takeoff_hpad"] = cap1
         print(f"[PHASE 1] Hover stabilized at {report['hover_alt_m']:.2f} m (GT z={gt['z']:.2f} m). Saved {cap1}")
 
-        # PHASE 2: Coarse GPS transit to (E=+3.10, N=+0.15, D=-2.50, yaw=+pi/2)
-        target_n, target_e, target_d = 0.15, 3.10, -2.50
-        print(f"[PHASE 2] Coarse GPS transit to N={target_n:+.2f}, E={target_e:+.2f}, D={target_d:+.2f} (~18 cm intentional offset)...")
-        t_dead = time.time() + 35.0
+        # PHASE 2: Diagonal GPS transit to oblique dock with intentional offset & 30 deg yaw mismatch
+        target_e = float(DOCK_WORLD_XYZ[0]) + 0.12
+        target_n = float(DOCK_WORLD_XYZ[1]) + 0.15
+        target_d = -2.50
+        print(f"[PHASE 2] Diagonal GPS transit to N={target_n:+.2f}, E={target_e:+.2f}, D={target_d:+.2f} (yaw=90 deg -> 30 deg misaligned with dock)...")
+        t_dead = time.time() + 40.0
         last_cmd = 0.0
         last_log = 0.0
         settled_since = None
@@ -856,15 +997,14 @@ def run_mission(gui: bool = False, hud: bool = False, capture_overview: bool = F
                 last_cmd = time.time()
             dist_err = math.hypot(state.pos_n - target_n, state.pos_e - target_e)
             alt_err = abs(-state.pos_d - 2.50)
-            if dist_err < 0.18 and alt_err < 0.25:
+            if dist_err < 0.20 and alt_err < 0.25:
                 if settled_since is None:
                     settled_since = time.time()
                 elif time.time() - settled_since > 0.8:
-                    # Wait for a fresh ArUco lock
                     fc, frm = cam.latest()
                     if frm is not None and fc != last_fc:
                         last_fc = fc
-                        est = est_engine.estimate(frm, fc, draw=True)
+                        est = est_engine.estimate(frm, fc, draw=True, drone_yaw_ned_rad=state.yaw_rad)
                         if est is not None and len(est.detected_ids) >= 1:
                             record_est(est)
                             gt = gt_sub.get()
@@ -876,7 +1016,7 @@ def run_mission(gui: bool = False, hud: bool = False, capture_overview: bool = F
                             report["captures"]["aruco_acquire"] = cap2
                             print(
                                 f"[PHASE 2] ArUco LOCKED! ids={est.detected_ids} method={est.method} "
-                                f"err(E,N)=({est.err_e_m:+.3f},{est.err_n_m:+.3f})m h={est.h_above_floor_m:.2f}m"
+                                f"err(E,N)=({est.err_e_m:+.3f},{est.err_n_m:+.3f})m psi_rel={math.degrees(est.psi_rel_rad):+.1f}deg h={est.h_above_floor_m:.2f}m"
                             )
                             break
             else:
@@ -905,13 +1045,46 @@ def run_mission(gui: bool = False, hud: bool = False, capture_overview: bool = F
         cap4_done = False
         cutoff_reason = None
         trace: list[dict[str, Any]] = []
+        ge_samples: list[dict[str, Any]] = []
+        last_ge_sample = 0.0
+
+        def _append_ge_sample(phase_label: str) -> None:
+            gt_s = gt_sub.get()
+            dx_s, dy_s, dyaw_s = world_to_dock_err(gt_s)
+            ge_s = ge_sub.get()
+            valid_sv = [v for v in state.servos if v > 0]
+            pwm_mean = sum(valid_sv) / len(valid_sv) if valid_sv else 0.0
+            pwm_spread = (max(valid_sv) - min(valid_sv)) if valid_sv else 0
+            rec = {
+                "t_sim": round(state.sim_time_s, 3),
+                "phase": phase_label,
+                "h_gt_m": round(gt_s["z"] - MAIN_FLOOR_Z, 4),
+                "dx_dock_m": round(dx_s, 4),
+                "dy_dock_m": round(dy_s, 4),
+                "dyaw_dock_deg": round(dyaw_s, 2),
+                "vz_m_s": round(-state.vd, 4),
+                "roll_deg": round(gt_s["roll"], 3),
+                "pitch_deg": round(gt_s["pitch"], 3),
+                "pwm_mean": round(pwm_mean, 1),
+                "pwm_spread": int(pwm_spread),
+                "throttle_pct": round(state.throttle_pct, 1),
+                "aruco_count": len(last_est.detected_ids) if last_est is not None else 0,
+                "fp_count": len(last_est.false_ids) if last_est is not None else 0,
+            }
+            rec.update({k: round(v, 5) for k, v in ge_s.items()})
+            ge_samples.append(rec)
 
         while time.time() < t_dead and not stop:
             drain_mav(mav, state)
+            if time.time() - last_ge_sample >= 0.05:
+                gt_chk = gt_sub.get()
+                if gt_chk["z"] - MAIN_FLOOR_Z <= 0.80:
+                    _append_ge_sample("descent")
+                    last_ge_sample = time.time()
             fc, frm = cam.latest()
             if frm is not None and fc != last_fc:
                 last_fc = fc
-                est = est_engine.estimate(frm, fc, draw=(show_hud or not cap3_done or not cap4_done))
+                est = est_engine.estimate(frm, fc, draw=(show_hud or not cap3_done or not cap4_done), drone_yaw_ned_rad=state.yaw_rad)
                 if est is not None and len(est.detected_ids) > 0:
                     record_est(est)
                     last_est = est
@@ -943,11 +1116,11 @@ def run_mission(gui: bool = False, hud: bool = False, capture_overview: bool = F
                         cap4_done = True
                         print(f"[CAPTURE] Saved micro cutoff at h={est.h_above_floor_m:.3f}m ids={est.detected_ids}")
 
-                    # PHASE 4 trigger: active motor cutoff at h_cut = 0.04 m (Output 2)
+                    # PHASE 4 trigger: active motor cutoff at h_cut (Output 2)
                     err_xy = math.hypot(est.err_e_m, est.err_n_m)
-                    if est.h_above_floor_m <= 0.045:
-                        cutoff_reason = f"h_pnp={est.h_above_floor_m:.4f}m <= 0.045m (ids={est.detected_ids})"
-                    elif 0 in est.detected_ids and est.h_above_floor_m <= 0.055 and err_xy <= 0.05:
+                    if est.h_above_floor_m <= h_cut_m:
+                        cutoff_reason = f"h_pnp={est.h_above_floor_m:.4f}m <= {h_cut_m:.3f}m (ids={est.detected_ids})"
+                    elif 0 in est.detected_ids and est.h_above_floor_m <= max(0.055, h_cut_m) and err_xy <= 0.05:
                         cutoff_reason = f"micro_id0_lock h_pnp={est.h_above_floor_m:.4f}m err_xy={err_xy:.4f}m"
 
                     if cutoff_reason is not None:
@@ -976,11 +1149,11 @@ def run_mission(gui: bool = False, hud: bool = False, capture_overview: bool = F
                     if last_est.h_above_floor_m > 0.70:
                         kp = 0.85
                         v_max = 0.45
-                        vd = 0.0 if err_xy > 0.12 else 0.40
+                        vd = 0.0 if (err_xy > 0.12 or abs(math.degrees(last_est.psi_rel_rad)) > 8.0) else 0.40
                     else:
                         kp = 1.10
                         v_max = 0.25
-                        vd = 0.25
+                        vd = vz_term_mps
                     ve = kp * last_est.err_e_m
                     vn = kp * last_est.err_n_m
                     v_norm = math.hypot(vn, ve)
@@ -988,10 +1161,23 @@ def run_mission(gui: bool = False, hud: bool = False, capture_overview: bool = F
                         scale = v_max / v_norm
                         vn *= scale
                         ve *= scale
-                    send_vel_ned(mav, vn, ve, vd, math.pi / 2.0)
+                    send_vel_ned(mav, vn, ve, vd, last_est.target_yaw_ned_rad)
                 else:
                     # Brief visual dropout: hold position / gentle hover
-                    send_vel_ned(mav, 0.0, 0.0, 0.0, math.pi / 2.0)
+                    send_vel_ned(mav, 0.0, 0.0, 0.0, state.yaw_rad)
+
+            # Safety fallback: if ArduPilot already touched down & auto-disarmed during final dropout
+            if not state.armed and last_est is not None and last_est.h_above_floor_m <= 0.12:
+                cutoff_reason = f"ardupilot_auto_disarm_after_dropout last_h_pnp={last_est.h_above_floor_m:.4f}m"
+                report["cutoff_trigger"] = {
+                    "reason": cutoff_reason,
+                    "pnp_h_m": round(last_est.h_above_floor_m, 4),
+                    "pnp_err_e_m": round(last_est.err_e_m, 4),
+                    "pnp_err_n_m": round(last_est.err_n_m, 4),
+                    "ids": last_est.detected_ids,
+                    "gt_xyz": [round(gt_sub.get()["x"], 4), round(gt_sub.get()["y"], 4), round(gt_sub.get()["z"], 4)],
+                }
+                break
 
             if time.time() - last_log > 0.7:
                 gt = gt_sub.get()
@@ -1030,29 +1216,39 @@ def run_mission(gui: bool = False, hud: bool = False, capture_overview: bool = F
 
         print("[PHASE 4] Settling 2.5 s inside 86 mm / 42 deg PTFE dock...")
         t_settle = time.time() + 2.5
+        last_ge_settle = 0.0
         while time.time() < t_settle and not stop:
             drain_mav(mav, state)
-            time.sleep(0.05)
+            if time.time() - last_ge_settle >= 0.05:
+                _append_ge_sample("settle")
+                last_ge_settle = time.time()
+            time.sleep(0.02)
+
+        wall_elapsed = max(0.1, time.time() - rtf_t0_wall)
+        sim_elapsed = max(0.0, state.sim_time_s - rtf_t0_sim)
+        rtf = sim_elapsed / wall_elapsed
+        report["ground_effect_metrics"] = compute_ge_metrics(ge_samples, ge_mode, rtf)
+        report["ge_descent_samples"] = ge_samples
 
         gt_final = gt_sub.get()
         if capture_overview:
             ok_d = capture_external_camera(
                 "tmp_docked_cam",
-                (2.25, -0.78, 0.46, 0.0, 0.42, 0.78),
+                (DOCK_WORLD_XYZ[0] - 0.55, DOCK_WORLD_XYZ[1] - 0.90, 0.48, 0.0, 0.42, 1.05),
                 CAPTURES_DIR / "mission_05_docked_3rdperson.png",
                 width=1280, height=720, hfov=0.95,
             )
             if ok_d:
                 report["captures"]["docked_3rdperson"] = str(CAPTURES_DIR / "mission_05_docked_3rdperson.png")
                 print(f"[CAPTURE] Saved {CAPTURES_DIR / 'mission_05_docked_3rdperson.png'}")
-        err_x = gt_final["x"] - DOCK_WORLD_XYZ[0]
-        err_y = gt_final["y"] - DOCK_WORLD_XYZ[1]
+        err_x, err_y, err_yaw_deg = world_to_dock_err(gt_final)
         err_z = gt_final["z"] - MAIN_FLOOR_Z
         report["landed_and_disarmed"] = bool(not state.armed)
         report["final_settled_gt"] = {k: round(v, 4) for k, v in gt_final.items() if k != "seq"}
         report["final_error_vs_dock_center"] = {
             "err_x_m": round(err_x, 4),
             "err_y_m": round(err_y, 4),
+            "err_yaw_deg": round(err_yaw_deg, 3),
             "err_z_above_main_floor_m": round(err_z, 4),
         }
         report["tiers_seen"] = sorted(tier_seen)
@@ -1077,7 +1273,7 @@ def run_mission(gui: bool = False, hud: bool = False, capture_overview: bool = F
         report["mission_pass"] = bool(passed)
 
         print("\n=== OPTIMAL H-TO-DOCK MISSION SUMMARY ===")
-        print(json.dumps({k: v for k, v in report.items() if k != "descent_trace"}, indent=2))
+        print(json.dumps({k: v for k, v in report.items() if k not in ("descent_trace", "ge_descent_samples")}, indent=2))
 
         if gui and not stop:
             print("\n[INFO] Mission complete! Gazebo GUI stays open for inspection (close window or Ctrl+C to exit).")
@@ -1099,8 +1295,8 @@ def run_mission(gui: bool = False, hud: bool = False, capture_overview: bool = F
                 cv2.destroyAllWindows()
             except Exception:
                 pass
-        REPORT_JSON.write_text(json.dumps(report, indent=2), encoding="utf-8")
-        print(f"[INFO] Saved report: {REPORT_JSON}")
+        out_report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(f"[INFO] Saved report: {out_report_path}")
         if mav is not None:
             try:
                 mav.close()
@@ -1117,8 +1313,20 @@ def main() -> int:
     parser.add_argument("--gui", action="store_true", help="Launch Gazebo Harmonic GUI.")
     parser.add_argument("--hud", action="store_true", help="Show OpenCV annotated ArUco HUD window.")
     parser.add_argument("--capture-overview", action="store_true", help="Refresh world_overview.png and docked 3rd-person capture.")
+    parser.add_argument("--ge-mode", choices=("default", "off", "nominal", "strong"), default="default", help="Ground effect preset override (XB_GROUND_EFFECT).")
+    parser.add_argument("--report-out", type=Path, default=None, help="Optional custom JSON report output path.")
+    parser.add_argument("--h-cut", type=float, default=0.045, help="Active cutoff height above floor (m, default 0.045).")
+    parser.add_argument("--vz-term", type=float, default=0.25, help="Terminal descent speed magnitude (m/s, default 0.25).")
     args = parser.parse_args()
-    return run_mission(gui=args.gui, hud=args.hud, capture_overview=args.capture_overview)
+    return run_mission(
+        gui=args.gui,
+        hud=args.hud,
+        capture_overview=args.capture_overview,
+        ge_mode=args.ge_mode,
+        report_out=args.report_out,
+        h_cut_m=args.h_cut,
+        vz_term_mps=args.vz_term,
+    )
 
 
 if __name__ == "__main__":

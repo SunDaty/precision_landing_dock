@@ -42,6 +42,7 @@ from gz.msgs10.pose_v_pb2 import Pose_V
 SIM_ROOT = Path("/home/nxd/precision_landing_project_docs/precision_landing_sim")
 WORLD_SDF = SIM_ROOT / "worlds/precision_landing.sdf"
 MODELS_DIR = SIM_ROOT / "models"
+LOCAL_PLUGIN_DIR = SIM_ROOT / "plugins/build"
 PLUGIN_DIR = Path("/home/nxd/ardupilot_gazebo/build")
 ARDUCOPTER_BIN = Path("/home/nxd/ardupilot/build/sitl/bin/arducopter")
 PARAM_DEFAULTS = (
@@ -55,7 +56,9 @@ REPORT_JSON = OUT_DIR / "output1_aruco_demo_report.json"
 
 CAMERA_TOPIC = "/xb_drone/camera/image"
 POSE_TOPIC = "/world/precision_landing/dynamic_pose/info"
-DOCK_WORLD_XYZ = np.array([3.0, 0.0, 0.0], dtype=np.float64)
+DOCK_WORLD_XYZ = np.array([3.20, 1.40, 0.0], dtype=np.float64)
+DOCK_YAW_ENU_RAD = math.radians(30.0)
+DOCK_YAW_NED_RAD = math.pi / 2.0 - DOCK_YAW_ENU_RAD
 MAIN_FLOOR_Z = 0.012
 FORCE_DISARM_MAGIC = 21196
 MAV_SYS_STATUS_PREARM_CHECK = 0x10000000
@@ -112,7 +115,7 @@ def make_gz_env() -> dict[str, str]:
         else:
             env.pop("QT_PLUGIN_PATH", None)
     env["GZ_SIM_RESOURCE_PATH"] = f"{MODELS_DIR}:{env.get('GZ_SIM_RESOURCE_PATH', '')}"
-    env["GZ_SIM_SYSTEM_PLUGIN_PATH"] = f"{PLUGIN_DIR}:{env.get('GZ_SIM_SYSTEM_PLUGIN_PATH', '')}"
+    env["GZ_SIM_SYSTEM_PLUGIN_PATH"] = f"{LOCAL_PLUGIN_DIR}:{PLUGIN_DIR}:{env.get('GZ_SIM_SYSTEM_PLUGIN_PATH', '')}"
     return env
 
 
@@ -144,6 +147,10 @@ def quat_to_rpy_deg(qw: float, qx: float, qy: float, qz: float) -> tuple[float, 
     return math.degrees(roll), math.degrees(pitch), math.degrees(yaw)
 
 
+def wrap_rad(a: float) -> float:
+    return (a + math.pi) % (2.0 * math.pi) - math.pi
+
+
 @dataclass
 class VisionEstimate:
     frame_idx: int
@@ -153,6 +160,8 @@ class VisionEstimate:
     err_e_m: float
     err_n_m: float
     h_above_floor_m: float
+    psi_rel_rad: float
+    target_yaw_ned_rad: float
     reproj_err_px: float
     corners_by_id: dict[int, np.ndarray]
     dock_center_px: tuple[int, int] | None
@@ -168,7 +177,7 @@ class ArucoVisionEngine:
         params.cornerRefinementMaxIterations = 30
         self.detector = cv2.aruco.ArucoDetector(self.aruco_dict, params)
 
-    def estimate(self, rgb: np.ndarray, frame_idx: int) -> VisionEstimate | None:
+    def estimate(self, rgb: np.ndarray, frame_idx: int, drone_yaw_ned_rad: float = math.pi / 2.0) -> VisionEstimate | None:
         gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
         corners, ids, _ = self.detector.detectMarkers(gray)
         if ids is None or len(ids) == 0:
@@ -178,7 +187,7 @@ class ArucoVisionEngine:
         valid_pairs = [(c.reshape(4, 2).astype(np.float64), tid) for c, tid in zip(corners, raw_ids) if tid in TAG_SPECS]
         false_ids = [tid for tid in raw_ids if tid not in TAG_SPECS]
         if not valid_pairs:
-            return VisionEstimate(frame_idx, [], false_ids, "none", 0.0, 0.0, 99.0, 999.0, {}, None)
+            return VisionEstimate(frame_idx, [], false_ids, "none", 0.0, 0.0, 99.0, 0.0, drone_yaw_ned_rad, 999.0, {}, None)
 
         obj_pts = np.vstack([tag_corners_dock(tid) for _, tid in valid_pairs]).astype(np.float64)
         img_pts = np.vstack([c for c, _ in valid_pairs]).astype(np.float64)
@@ -199,11 +208,19 @@ class ArucoVisionEngine:
 
         R_cd, _ = cv2.Rodrigues(rvec)
         R_dock_to_body = R_BODY_TO_CAM.T @ R_cd
+        R_body_to_dock = R_dock_to_body.T
         p_dock_in_body = P_CAM_IN_BODY + (R_BODY_TO_CAM.T @ tvec.reshape(3))
-        p_body_in_dock = -(R_dock_to_body.T @ p_dock_in_body)
+        p_body_in_dock = -(R_body_to_dock @ p_dock_in_body)
 
-        err_e = float(-p_body_in_dock[0])
-        err_n = float(-p_body_in_dock[1])
+        psi_rel = math.atan2(R_body_to_dock[1, 0], R_body_to_dock[0, 0])
+        yaw_dock_enu = wrap_rad((math.pi / 2.0 - drone_yaw_ned_rad) - psi_rel)
+        target_yaw_ned = wrap_rad(drone_yaw_ned_rad + psi_rel)
+
+        ex_d = float(-p_body_in_dock[0])
+        ey_d = float(-p_body_in_dock[1])
+        cd, sd = math.cos(yaw_dock_enu), math.sin(yaw_dock_enu)
+        err_e = cd * ex_d - sd * ey_d
+        err_n = sd * ex_d + cd * ey_d
         h_floor = float(p_body_in_dock[2] - MAIN_FLOOR_Z)
         if not (-1.0 <= h_floor <= 10.0) or abs(err_e) > 6.0 or abs(err_n) > 6.0:
             return None
@@ -218,6 +235,8 @@ class ArucoVisionEngine:
             err_e_m=err_e,
             err_n_m=err_n,
             h_above_floor_m=h_floor,
+            psi_rel_rad=psi_rel,
+            target_yaw_ned_rad=target_yaw_ned,
             reproj_err_px=reproj_err,
             corners_by_id=corners_by_id,
             dock_center_px=center_px,
@@ -690,10 +709,12 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
         else:
             raise TimeoutError(f"Takeoff failed (alt={state.rel_alt_m:.2f} m)")
 
-        # PHASE 2: Transit to intentional offset (E=+3.12, N=+0.16, D=-3.0)
-        target_n, target_e, target_d = 0.16, 3.12, -3.00
-        print(f"[PHASE 2] Transit to N={target_n:+.2f}, E={target_e:+.2f}, D={target_d:+.2f} (~20 cm offset)...")
-        t_dead = time.time() + 35.0
+        # PHASE 2: Diagonal transit to oblique dock with offset & 30 deg yaw mismatch
+        target_e = float(DOCK_WORLD_XYZ[0]) + 0.12
+        target_n = float(DOCK_WORLD_XYZ[1]) + 0.16
+        target_d = -3.00
+        print(f"[PHASE 2] Diagonal transit to N={target_n:+.2f}, E={target_e:+.2f}, D={target_d:+.2f} (30 deg yaw mismatch)...")
+        t_dead = time.time() + 40.0
         last_cmd = 0.0
         last_fc = -1
         while time.time() < t_dead and not stop:
@@ -705,7 +726,7 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
             if frm is not None and fc != last_fc:
                 last_fc = fc
                 gt = gt_sub.get()
-                est = vision.estimate(frm, fc)
+                est = vision.estimate(frm, fc, drone_yaw_ned_rad=state.yaw_rad)
                 if est is not None and est.detected_ids:
                     record_est(est, gt)
                 update_hud(frm, "2_TRANSIT_TO_DOCK", est, gt)
@@ -737,7 +758,7 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
                 if frm is not None and fc != last_fc:
                     last_fc = fc
                     gt = gt_sub.get()
-                    est = vision.estimate(frm, fc)
+                    est = vision.estimate(frm, fc, drone_yaw_ned_rad=state.yaw_rad)
                     if est is not None and est.detected_ids:
                         record_est(est, gt)
                         last_est = est
@@ -771,7 +792,7 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
                             vn *= v_max / vnorm
                             ve *= v_max / vnorm
                         vd = max(-0.35, min(0.45, 0.75 * h_err))
-                        send_vel_ned(mav, vn, ve, vd, math.pi / 2.0)
+                        send_vel_ned(mav, vn, ve, vd, last_est.target_yaw_ned_rad)
 
                         if abs(h_err) <= 0.14 and err_xy <= 0.06:
                             if hold_start is None:
@@ -779,7 +800,7 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
                         elif hold_start is not None and (abs(h_err) > 0.25 or err_xy > 0.12):
                             hold_start = None
                     else:
-                        send_vel_ned(mav, 0.0, 0.0, 0.0, math.pi / 2.0)
+                        send_vel_ned(mav, 0.0, 0.0, 0.0, state.yaw_rad)
 
                 if hold_start is not None and captured and (time.time() - hold_start) >= hold_s:
                     break
@@ -800,7 +821,7 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
             if frm is not None and fc != last_fc:
                 last_fc = fc
                 gt = gt_sub.get()
-                est = vision.estimate(frm, fc)
+                est = vision.estimate(frm, fc, drone_yaw_ned_rad=state.yaw_rad)
                 if est is not None and est.detected_ids:
                     record_est(est, gt)
                     last_est = est
@@ -829,9 +850,9 @@ def run_demo(gui: bool = False, hud: bool = False) -> int:
                 if last_est is not None and (time.time() - last_est_t) < 0.8:
                     ve = max(-0.20, min(0.20, 1.1 * last_est.err_e_m))
                     vn = max(-0.20, min(0.20, 1.1 * last_est.err_n_m))
-                    send_vel_ned(mav, vn, ve, 0.18, math.pi / 2.0)
+                    send_vel_ned(mav, vn, ve, 0.18, last_est.target_yaw_ned_rad)
                 else:
-                    send_vel_ned(mav, 0.0, 0.0, 0.0, math.pi / 2.0)
+                    send_vel_ned(mav, 0.0, 0.0, 0.0, state.yaw_rad)
             time.sleep(0.01)
 
         # Gentle force disarm & settle
