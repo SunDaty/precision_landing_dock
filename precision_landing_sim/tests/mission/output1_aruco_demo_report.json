@@ -1,5 +1,5 @@
 {
-  "pass": false,
+  "pass": true,
   "demo": "output1_aruco_7tag_3tier",
   "gui_mode": true,
   "world": "/home/nxd/precision_landing_project_docs/precision_landing_sim/worlds/precision_landing.sdf",
@@ -11,39 +11,40 @@
   "all_3_tiers_seen": true,
   "all_7_tags_detected": true,
   "tag_id_counts": {
-    "0": 83,
-    "1": 224,
-    "2": 228,
-    "3": 208,
-    "4": 206,
-    "5": 291,
+    "0": 82,
+    "1": 223,
+    "2": 232,
+    "3": 207,
+    "4": 210,
+    "5": 290,
     "6": 184
   },
-  "total_aruco_frames": 300,
+  "total_aruco_frames": 293,
   "false_positive_count": 0,
-  "mean_pnp_xy_err_m": 0.0354,
-  "max_pnp_xy_err_m": 1.1026,
-  "mean_reproj_err_px": 0.599,
+  "mean_pnp_xy_err_m": 0.0229,
+  "max_pnp_xy_err_m": 0.9868,
+  "mean_reproj_err_px": 0.617,
   "stages": {
     "stage1_tier1": {
-      "pnp_h_m": 2.802,
+      "pnp_h_m": 2.804,
       "ids": [
         1,
         2,
         3,
         4,
-        5
+        5,
+        6
       ],
       "method": "SQPNP",
-      "reproj_px": 0.5,
+      "reproj_px": 0.48,
       "gt_xyz": [
-        3.039,
-        -0.005,
-        2.812
+        3.239,
+        1.406,
+        2.813
       ]
     },
     "stage2_overlap": {
-      "pnp_h_m": 1.169,
+      "pnp_h_m": 1.175,
       "ids": [
         1,
         2,
@@ -53,57 +54,42 @@
         6
       ],
       "method": "SQPNP",
-      "reproj_px": 0.44,
+      "reproj_px": 0.39,
       "gt_xyz": [
-        3.0,
-        0.008,
-        1.178
+        3.193,
+        1.407,
+        1.183
       ]
     },
     "stage3_slot": {
-      "pnp_h_m": 0.472,
+      "pnp_h_m": 0.468,
       "ids": [
         0,
         5,
         6
       ],
       "method": "SQPNP",
-      "reproj_px": 0.45,
+      "reproj_px": 0.41,
       "gt_xyz": [
-        3.02,
-        -0.012,
-        0.481
-      ]
-    },
-    "stage4_micro": {
-      "pnp_h_m": 0.1015,
-      "ids": [
-        0,
-        6
-      ],
-      "method": "SQPNP",
-      "reproj_px": 0.28,
-      "gt_xyz": [
-        3.0066,
-        -0.0145,
-        0.104
+        3.227,
+        1.395,
+        0.477
       ]
     }
   },
   "landed_and_disarmed": true,
   "final_gt": {
-    "x": 3.0131,
-    "y": 0.0023,
+    "x": 3.2407,
+    "y": 1.4239,
     "z": 0.012,
-    "roll": 0.0001,
-    "pitch": -0.0,
-    "yaw": 0.0362
+    "roll": -0.0,
+    "pitch": 0.0,
+    "yaw": 30.091
   },
   "captures": {
     "stage1_tier1": "/home/nxd/precision_landing_project_docs/precision_landing_sim/tests/mission/captures/output1_stage1_tier1_2p8m.png",
     "stage2_overlap": "/home/nxd/precision_landing_project_docs/precision_landing_sim/tests/mission/captures/output1_stage2_overlap_1p1m.png",
-    "stage3_slot": "/home/nxd/precision_landing_project_docs/precision_landing_sim/tests/mission/captures/output1_stage3_slot_040m.png",
-    "stage4_micro": "/home/nxd/precision_landing_project_docs/precision_landing_sim/tests/mission/captures/output1_stage4_micro_008m.png"
+    "stage3_slot": "/home/nxd/precision_landing_project_docs/precision_landing_sim/tests/mission/captures/output1_stage3_slot_040m.png"
   },
   "error": null
 }

@@ -2,6 +2,7 @@
 
 Tài liệu ngắn gọn tổng hợp toàn bộ **thông số chốt cuối cùng** từ quá trình mô phỏng tối ưu hóa thị giác ArUco, hình học bệ đáp và tham số bay trong Gazebo Harmonic 8.15.0 + ArduPilot SITL.
 
+> - **So sánh mới nhất (`mass = 1.800 kg`, Dock cũ PLA vs Dock tối ưu PLA, dock xéo `(3.20, 1.40, +30°)`):** [DOCK_COMPARISON_1P8KG_REPORT.md](file:///home/nxd/precision_landing_project_docs/precision_landing_sim/docs/DOCK_COMPARISON_1P8KG_REPORT.md)
 > - Quá trình tính toán, lý thuyết & biểu đồ phân tích: [DESIGN_AND_CALCULATION_PROCESS.md](file:///home/nxd/precision_landing_project_docs/precision_landing_sim/docs/DESIGN_AND_CALCULATION_PROCESS.md)
 > - CAD bệ đáp tối ưu (AP214): [landing_dock_optimized.STEP](file:///home/nxd/precision_landing_project_docs/precision_landing_sim/cad/landing_dock_optimized.STEP)
 > - Model hợp nhất Gazebo: [models/landing_dock_optimal/model.sdf](file:///home/nxd/precision_landing_project_docs/precision_landing_sim/models/landing_dock_optimal/model.sdf)
@@ -105,9 +106,11 @@ Tài liệu ngắn gọn tổng hợp toàn bộ **thông số chốt cuối cù
 ### Lệnh chạy 1 dòng
 ```bash
 ./precision_landing_sim/run_sim.sh                    # Mở world tĩnh (bãi H + dock tối ưu)
-./precision_landing_sim/run_demo_output1_aruco.sh       # Demo riêng Đầu ra 1 (ArUco 3 tầng + HUD)
-./precision_landing_sim/run_demo_output2_dock_flight.sh # Demo riêng Đầu ra 2 (PTFE + Dashboard)
-./precision_landing_sim/run_optimal_mission.sh          # Chạy hợp nhất đầy đủ Đầu ra 1 + 2
+./precision_landing_sim/scripts/run_demo_output1_aruco.sh       # Demo riêng Đầu ra 1 (ArUco 3 tầng + HUD)
+./precision_landing_sim/scripts/run_demo_output2_dock_flight.sh # Demo riêng Đầu ra 2 (PTFE + Dashboard)
+./precision_landing_sim/scripts/run_optimal_mission.sh          # Chạy hợp nhất đầy đủ Đầu ra 1 + 2
 ```
 
-*(Ghi chú: mọi giá trị khối lượng `1.651 kg`, quán tính, `μ_PLA = 0.40/0.45`, `μ_PTFE = 0.22`, `e = 0.05`, `HFOV = 80°` trong SDF là `PROVISIONAL` — cần cân/đo trượt/hiệu chuẩn khi lắp phần cứng thật.)*
+*(Ghi chú cập nhật `28/12/2026`: [models/xb_drone/model.sdf](file:///home/nxd/precision_landing_project_docs/precision_landing_sim/models/xb_drone/model.sdf) đã được nâng lên **`mass = 1.800 kg`** (ga treo `~38.8%`) và [worlds/precision_landing.sdf](file:///home/nxd/precision_landing_project_docs/precision_landing_sim/worlds/precision_landing.sdf) đã đặt dock xéo tại **`(3.20, 1.40, 0.0, yaw = +30.0°)`**. Số liệu so sánh PLA vs PLA đầy đủ ở `1.800 kg` xem tại [DOCK_COMPARISON_1P8KG_REPORT.md](file:///home/nxd/precision_landing_project_docs/precision_landing_sim/docs/DOCK_COMPARISON_1P8KG_REPORT.md). Các tham số quán tính, ma sát `μ`, `e = 0.05`, `HFOV = 80°` đều là `PROVISIONAL`.)*
+
+*(Cập nhật Hiệu ứng mặt đất `28/12/2026`: Đã tích hợp plugin C++ 1 kHz **`libRotorGroundEffectPlugin.so`** (3 thành phần độc lập: đệm khí IGE Sanchez-Cuevas 2017, gió phản phễu V `42°`, nhiễu OU seed cố định `42`; đều khóa cứng `0.0 N` khi dừng motor; bật/tắt bằng `XB_GROUND_EFFECT=off|nominal|strong`). A/B/C headless giữ nguyên `RTF = 0.96–0.98`, `0` FP; ở `nominal` (`IGE 17%`) vẫn `PASS` với `v_z = -0.25 m/s, h_cut = 0.04 m` (`ΔPWM ≈ 24–26 µs`). Ở `strong` (`IGE 28%`), tăng tốc hạ cuối lên **`v_z = -0.30 m/s`** giúp xuyên qua đệm khí (`(+1.3, +0.2, 0.0) mm`, `PASS`). Chi tiết & bảng `PROVISIONAL`: [GROUND_EFFECT_REPORT.md](file:///home/nxd/precision_landing_project_docs/precision_landing_sim/docs/GROUND_EFFECT_REPORT.md).)*

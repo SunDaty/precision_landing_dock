@@ -113,3 +113,4 @@ Sàn hốc thoát gimbal trên bệ tối ưu trải `X ∈ [+0.082, +0.210] m`,
 - Hệ số ma sát trượt thực tế trên bản in 3D & băng dán PTFE (`μ_PLA = 0.40/0.45`, `μ_PTFE = 0.22`) và hệ số phục hồi (`e = 0.05`).
 - Bề rộng va chạm đáy thân `xb_drone` (`81.24 mm` hộp hiện tại vs `65.89 mm` CAD thật).
 - Ma trận nội/ngoại tham số & độ méo thật của camera `CAM_2K` (hiệu chuẩn ChArUco).
+- Hệ số khí động hiệu ứng mặt đất & gió phản lòng phễu V `42°` của [RotorGroundEffectPlugin.cc](file:///home/nxd/precision_landing_project_docs/precision_landing_sim/plugins/rotor_ground_effect/RotorGroundEffectPlugin.cc) (`thrust_coeff_kt`, `k_ige`, `k_body_fountain`, `delta_f_max`, `k_recirc`, `recirc_*`, `k_turb`, `turb_sigma_*`) — tất cả hiện là **`PROVISIONAL`**. Xem đầy đủ phương trình, trích dẫn DOI, và kết quả kiểm thử A/B/C tại [GROUND_EFFECT_REPORT.md](file:///home/nxd/precision_landing_project_docs/precision_landing_sim/docs/GROUND_EFFECT_REPORT.md).

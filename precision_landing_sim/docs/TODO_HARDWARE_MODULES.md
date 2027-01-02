@@ -1,5 +1,9 @@
 # Ghi chú Tiếp theo — Tách Module Độc lập cho Phần cứng Thật (Raspberry Pi + Pixhawk ArduPilot)
 
+> [!IMPORTANT]
+> **Trạng thái (30/12/2026):** Đã hoàn tất tách mã nguồn phần mềm độc lập sang **[`precision_landing_core/`](file:///home/nxd/precision_landing_project_docs/precision_landing_core/README.md)** (0 phụ thuộc Gazebo/Qt, gồm `config/*.yaml`, `ardupilot_precland.parm`, `transforms.py`, `vision/aruco_estimator.py`, `drivers/camera/*`, `flight/mavlink_client.py`, `controller/precland_bridge.py`, `apps/run_onboard_precland.py`, và unit test `pytest`). GUI Tab 2 & Tab 3 trong `precision_landing_sim/` đã gọi chung nhân từ `precision_landing_core/`.
+> Phần còn lại bên dưới là các mục cần kiểm chứng khi đã **chốt phần cứng thật**.
+
 > Tài liệu này lưu lại lộ trình tách code để làm ở phiên tiếp theo, giúp **tái sử dụng cùng một core code** cho cả mô phỏng Gazebo/SITL lẫn drone thật (**Pixhawk ArduPilot + Raspberry Pi**, đổi camera linh hoạt qua file YAML).
 
 ---
