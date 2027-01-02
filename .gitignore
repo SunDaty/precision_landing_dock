@@ -14,3 +14,19 @@ __pycache__/
 *.py[cod]
 .venv/
 *.log
+ign_recording*.mp4
+
+# Local agent config & caches
+.agents/
+.pytest_cache/
+
+# CMake build outputs & intermediates
+precision_landing_sim/plugins/build/
+precision_landing_core_cpp/build/
+precision_landing_core_cpp/versions/*/build/
+
+# Local GUI/auto-test captures & optional raw benchmark dumps
+precision_landing_sim/tests/gui_captures/*
+!precision_landing_sim/tests/gui_captures/.gitkeep
+precision_landing_sim/tests/ground_effect/
+precision_landing_sim/tests/comparison_1p8kg/
