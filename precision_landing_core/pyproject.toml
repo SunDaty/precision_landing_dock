@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "precision-landing-core"
+version = "0.1.0"
+description = "Hardware-agnostic ArUco 3-tier SQPNP & MAVLink LANDING_TARGET core for ArduPilot Precision Landing (zero Gazebo/Qt dependencies)."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.22",
+    "pymavlink>=2.4",
+    "PyYAML>=5.4",
+]
+
+[project.optional-dependencies]
+vision = ["opencv-python-headless>=4.7"]
+hud = ["opencv-python>=4.7"]
+rpi = ["picamera2>=0.3"]
+dev = ["pytest>=6.2"]
+
+[project.scripts]
+xb-precland = "precision_landing_core.apps.run_onboard_precland:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

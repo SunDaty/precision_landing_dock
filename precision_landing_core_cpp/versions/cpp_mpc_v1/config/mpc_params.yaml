@@ -1,0 +1,93 @@
+# ==============================================================================
+# cpp_mpc_v1 — DOB-MPC + ArUco SQPNP Tuning Parameters (editable without rebuild)
+# ==============================================================================
+# Frame convention:
+#   - Relative state & MPC solve run in Dock-FRD (+X_d forward along slot,
+#     +Y_d right across 86 mm slot, +Z_d down; height above floor h = -z_d).
+#   - ArduPilot commands are rotated dynamically into LOCAL_NED using estimated
+#     dock heading psi_dock_ned (works at any real-world compass direction).
+
+loop:
+  control_rate_hz: 30.0          # MPC + MAVLink command frequency (Hz)
+  dt_s: 0.05                     # MPC prediction step (s)
+  horizon_steps: 20              # N=20 -> 1.0 s lookahead
+  admm_max_iters: 45
+  admm_rho_x: 4.0
+  admm_rho_u: 3.0
+  admm_tol: 2.0e-3
+
+model:
+  tau_vel_xy_s: 0.55             # Effective ArduCopter Guided XY velocity lag (s)
+  tau_vel_z_s: 0.45              # Effective ArduCopter Guided Z velocity lag (s)
+
+weights:
+  q_pos_xy: 12.0
+  q_pos_xy_terminal: 28.0
+  q_pos_z: 8.0
+  q_pos_z_terminal: 18.0
+  q_vel_xy: 5.5
+  q_vel_xy_terminal: 12.0
+  q_vel_z: 3.5
+  q_vel_z_terminal: 8.0
+  r_vel_cmd_xy: 0.50             # Penalty around wind-canceling equilibrium u_eq
+  r_vel_cmd_z: 0.50
+  r_du_xy: 8.0                   # Slew / jerk smoothness penalty on du_k
+  r_du_z: 4.5
+  final_funnel_q_xy_scale: 1.45  # Tighten lateral/longitudinal tracking below h_final_funnel
+
+constraints:
+  v_xy_max_high_ms: 0.85
+  v_xy_max_low_ms: 0.40
+  v_z_down_max_ms: 0.42
+  v_z_climb_max_ms: 0.40
+  a_xy_max_mss: 2.0              # Kinematic accel feedforward cap (smooth, zero overshoot)
+  a_z_max_mss: 1.5
+  ff_accel_gain_xy: 0.35         # Scale predicted kinematic accel feedforward sent to ArduPilot
+  ff_accel_gain_z: 0.25
+
+observer:
+  dock_pos_alpha: 0.32           # Base smoothing gain for stationary dock NED position
+  dock_yaw_alpha: 0.25           # Circular smoothing gain for dock NED heading
+  dock_jump_clamp_m: 0.22        # Max single-frame vision innovation clamp (m)
+  dock_yaw_jump_clamp_rad: 0.30  # Max single-frame heading jump clamp (rad)
+  omega_o_xy: 1.5                # LESO bandwidth XY (rad/s) — immune to 80-120ms inner-loop lag
+  omega_o_z: 1.0                 # LESO bandwidth Z (rad/s)
+  d_max_xy_mss: 1.8              # Clamp wind disturbance accel |d_hat_xy| (m/s^2)
+  d_max_z_mss: 1.0               # Clamp vertical disturbance accel |d_hat_z| (m/s^2)
+  wind_shadow_h_m: 0.14          # V-funnel wind-shadow bleed starts below this height (m)
+  wind_shadow_min_scale: 0.35    # Retain 35% d_hat at slot floor to avoid overshoot
+
+yaw:
+  yaw_rate_max_rads: 0.90        # Max yaw command slew rate (rad/s) ~51 deg/s
+  align_yaw_tol_deg: 8.5         # Tolerance for tight funnel descent & touchdown
+
+funnel_descent:
+  slot_half_width_m: 0.043       # 86 mm optimal slot half-width
+  wing_slope_tan: 0.90           # ~42 deg V-funnel wall (dy/dz)
+  approach_slope_tan: 0.42       # Narrowing cone above funnel top
+  funnel_top_h_m: 0.14
+  h_align_threshold_m: 0.22      # Enter ALIGN_HIGH if |xy| > threshold above dock
+  h_final_funnel_m: 0.26         # Switch to FINAL_FUNNEL tight mode below this h (m)
+  vz_high_ms: 0.34               # Nominal descent rate at h >= 0.65 m
+  vz_low_ms: 0.16                # Nominal descent rate inside final funnel
+  sigma_yaw_deg: 12.0            # Gaussian descent gate yaw width (deg)
+  prewarm_land_target_h_m: 0.45  # Start streaming LANDING_TARGET passively below h (m)
+
+touchdown:
+  h_handoff_land_m: 0.085        # Switch GUIDED -> LAND once centered below this h (m)
+  max_y_err_m: 0.022             # Max lateral slot error for LAND handoff (22 mm)
+  max_x_err_m: 0.050             # Max longitudinal error for LAND handoff (50 mm)
+  max_yaw_err_deg: 8.5           # Max yaw error for LAND handoff (deg)
+  min_lock_frames: 4             # Consecutive valid vision frames before exiting WAIT_LOCK
+  lock_hold_s: 0.35              # Min stable lock duration in WAIT_LOCK (s)
+
+failsafe:
+  lost_hold_s: 0.50              # Stage 1: hold altitude on EKF3 + d_hat
+  lost_climb_end_s: 2.50         # Stage 2: climb gently to widen FOV & re-acquire ID 1..4
+  lost_abort_land_s: 3.00        # Stage 3: safe LAND if target still missing
+  recovery_climb_vz_ms: 0.25     # Climb speed during Stage 2 (positive = upward)
+  recovery_target_h_max_m: 1.50  # Max climb altitude cap (m)
+  max_recovery_attempts: 2
+  allow_rc_override_pause: true
+  rc_override_channel: 7
+  rc_override_pwm_min: 1700

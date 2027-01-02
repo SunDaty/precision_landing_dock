@@ -1,0 +1,48 @@
+# 7-tag 3-tier ArUco layout matching landing_dock_optimal (dock_base FLU frame, metres).
+# Tag coordinates are center of each black marker square; black_side_m excludes white quiet zone.
+dock_name: landing_dock_optimal
+aruco_dict: DICT_ARUCO_MIP_36h12
+floor_z_m: 0.012
+slot_width_m: 0.086
+
+detector:
+  min_marker_perimeter_rate: 0.006
+  corner_refine_win_size: 5
+  corner_refine_max_iter: 30
+
+tags:
+  0:
+    name: SLOT_MICRO
+    tier: tier3_micro
+    center_xyz: [0.12261, 0.00000, 0.00520]
+    black_side_m: 0.012
+  1:
+    name: FL
+    tier: tier1_corner
+    center_xyz: [0.13500, 0.25700, 0.08056]
+    black_side_m: 0.120
+  2:
+    name: FR
+    tier: tier1_corner
+    center_xyz: [0.13500, -0.25700, 0.08056]
+    black_side_m: 0.120
+  3:
+    name: RL
+    tier: tier1_corner
+    center_xyz: [-0.13500, 0.25700, 0.08056]
+    black_side_m: 0.120
+  4:
+    name: RR
+    tier: tier1_corner
+    center_xyz: [-0.13500, -0.25700, 0.08056]
+    black_side_m: 0.120
+  5:
+    name: SLOT_MED_FWD
+    tier: tier2_slot_med
+    center_xyz: [0.16800, 0.00000, 0.00520]
+    black_side_m: 0.042
+  6:
+    name: SLOT_MED_AFT
+    tier: tier2_slot_med
+    center_xyz: [0.09800, 0.00000, 0.00520]
+    black_side_m: 0.024

@@ -1,0 +1,26 @@
+{
+  "name": "cpp_mpc_v1",
+  "display_name": "C++/Qt MPC v1 (DOB-MPC + ArUco GUIDED)",
+  "description": "C++17 + Qt + OpenCV SQPNP + Eigen3 Riccati-ADMM DOB-MPC (30 Hz Vel+Accel+Yaw) -> ArduPilot GUIDED -> LAND",
+  "kind": "cpp_cmake",
+  "category": "offboard_mpc",
+  "order": 10,
+  "control_mode": "full_offboard",
+  "config_file": "config/mpc_params.yaml",
+  "supports_hud_file": true,
+  "supports_hud_gz_topic": true,
+  "binary": "build/xb_ctrl_cpp_mpc_v1",
+  "source_files": [
+    "src/main.cpp",
+    "src/mpc_config.cpp",
+    "src/state_observer.cpp",
+    "src/mpc_solver.cpp",
+    "src/landing_fsm.cpp",
+    "include/mpc_config.hpp",
+    "include/state_observer.hpp",
+    "include/mpc_solver.hpp",
+    "include/landing_fsm.hpp",
+    "config/mpc_params.yaml",
+    "CMakeLists.txt"
+  ]
+}

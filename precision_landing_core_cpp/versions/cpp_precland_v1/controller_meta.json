@@ -1,0 +1,17 @@
+{
+  "name": "cpp_precland_v1",
+  "display_name": "C++/Qt PrecLand v1 (Baseline LANDING_TARGET)",
+  "description": "C++17 + Qt QUdpSocket/QTimer + OpenCV C++ SQPNP -> ArduPilot LAND (PLND_TYPE=1)",
+  "kind": "cpp_cmake",
+  "category": "precland_bridge",
+  "order": 20,
+  "control_mode": "precland_target",
+  "config_file": "../../config/landing_precland.yaml",
+  "supports_hud_file": true,
+  "supports_hud_gz_topic": true,
+  "binary": "build/xb_ctrl_precland_v1",
+  "source_files": [
+    "src/main.cpp",
+    "CMakeLists.txt"
+  ]
+}

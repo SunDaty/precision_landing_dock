@@ -1,0 +1,28 @@
+# Runtime settings for native ArduPilot Precision Landing (LAND + PLND_TYPE=1).
+# PROVISIONAL: Verify baud rate, RC override channel, and latency on real hardware.
+mavlink:
+  # Examples:
+  #   Pixhawk UART on RPi:  /dev/ttyAMA0  (baud 921600)
+  #   Pixhawk USB:          /dev/ttyACM0  (baud 115200)
+  #   SITL TCP:             tcp:127.0.0.1:5780
+  connection: "/dev/ttyAMA0"
+  baud: 921600
+  source_system: 245
+  target_rate_hz: 15.0
+
+precland:
+  max_reproj_px: 4.5
+  max_range_m: 8.0
+  min_range_m: 0.02
+  stale_timeout_s: 0.5
+  send_only_in_land_mode: false
+  allow_rc_override_pause: true
+  rc_override_channel: 7
+  rc_override_pwm_min: 1700
+
+safety:
+  # Keep disabled until LiDAR 1D + hardware bench tests confirm cutoff safety.
+  enable_active_cutoff: false
+  h_cut_m: 0.045
+  max_xy_err_m: 0.05
+  require_rangefinder_for_cutoff: true

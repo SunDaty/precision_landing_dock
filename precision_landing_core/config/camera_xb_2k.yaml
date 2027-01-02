@@ -1,0 +1,37 @@
+# Camera profile for downward-facing 2K camera on xb_drone.
+# PROVISIONAL: Replace intrinsics (fx, fy, cx, cy, dist_coeffs) and extrinsics
+# (position_m, R_body_to_cam) with real ChArUco calibration before real flight.
+profile_name: xb_2k_downward
+provisional: true
+
+source:
+  # Supported: opencv | rtsp | csi | image | gazebo (simulation adapter only)
+  type: opencv
+  device: 0
+  rtsp_url: ""
+  gazebo_topic: "/xb_drone/camera/image"
+  image_path: ""
+
+image:
+  width: 2560
+  height: 1440
+  fps: 15
+
+intrinsics:
+  hfov_rad: 1.3962634
+  fx: 1525.4423
+  fy: 1525.4423
+  cx: 1280.0
+  cy: 720.0
+  dist_coeffs: [0.0, 0.0, 0.0, 0.0, 0.0]
+
+extrinsics_body_flu:
+  # Camera origin relative to drone base_link in FLU (+X Forward, +Y Left, +Z Up, metres)
+  position_m: [0.12261, 0.00090, 0.01128]
+  # Rotation mapping base_link FLU vector -> OpenCV optical frame
+  # (+x_cam right = -Y_flu, +y_cam down = -X_flu, +z_cam optical = -Z_flu)
+  R_body_to_cam:
+    - [0.0, -1.0, 0.0]
+    - [-1.0, 0.0, 0.0]
+    - [0.0, 0.0, -1.0]
+  gimbal_mounted: false

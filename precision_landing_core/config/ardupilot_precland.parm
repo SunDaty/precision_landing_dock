@@ -1,0 +1,25 @@
+# ArduPilot Copter 4.6+ Precision Landing parameters (MAVLink LANDING_TARGET).
+# PROVISIONAL: Validate PLND_LAG, ATC_ANGLE_MAX, and LAND_SPEED on real aircraft
+# before autonomous dock landings. Note: AC_PrecLand::init() reads PLND_ENABLED
+# and PLND_TYPE at boot — reboot the flight controller after changing them.
+
+PLND_ENABLED 1
+PLND_TYPE 1
+PLND_EST_TYPE 1
+PLND_LAG 0.06
+PLND_XY_DIST_MAX 0.35
+PLND_ALT_MIN 0.10
+PLND_ALT_MAX 8.0
+PLND_STRICT 1
+PLND_TIMEOUT 4.0
+
+LAND_SPEED 30
+LAND_SPEED_HIGH 50
+LAND_ALT_LOW 100
+LAND_REPOSITION 0
+ATC_ANGLE_MAX 28.0
+DISARM_DELAY 2
+
+# Uncomment and adjust SERIALx for physical companion UART link (MAVLink 2 @ 921600):
+# SERIAL2_PROTOCOL 2
+# SERIAL2_BAUD 921
